@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+run/
+out/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+bin/
+
+# 反编译与临时产物
+_src/
+_extract/
+_tools/
+
+# 运行时
+logs/
+*.log
+run/
+
+# 系统
+Thumbs.db
+.DS_Store
