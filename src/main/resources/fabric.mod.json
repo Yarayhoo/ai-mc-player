@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "autopilot",
+  "version": "${version}",
+  "name": "AutoPilot",
+  "description": "完全接管玩家游玩的自动游玩模组：AI 大模型接管决策（OpenAI 兼容 API）、异步跳点寻路、三层大脑状态机、安全护栏、图形化配置与 HUD 调试。",
+  "authors": ["AutoPilot Team"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/autopilot/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.autopilot.AutopilotMod"],
+    "client": ["com.autopilot.client.AutopilotClient"]
+  },
+  "mixins": [
+    {
+      "config": "autopilot.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
