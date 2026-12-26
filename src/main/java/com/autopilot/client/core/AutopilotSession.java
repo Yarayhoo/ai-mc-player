@@ -49,6 +49,7 @@ public final class AutopilotSession {
          this.context.mining.reset();
          this.ai.setEnabled(false);
          this.brain.clearPlan();
+         this.context.learning.save(); // 关闭时持久化学习数据
          this.diagnostics.reset();
          this.watchedTask = null;
          this.taskTicks = 0;
@@ -73,6 +74,8 @@ public final class AutopilotSession {
       this.ai.resetForNewWorld();
       this.brain.clearPlan();
       this.context.safety.reset();
+      this.context.learning.save();
+      this.context.learning.reset();
       this.context.events.resetAll();
       this.diagnostics.reset();
       this.watchedTask = null;
@@ -140,6 +143,9 @@ public final class AutopilotSession {
       this.context.movement.reset();
       this.context.rotation.reset();
 
+      // 内置学习系统：采样奖励、标记已探索、周期性持久化
+      this.context.learning.onTick(this.context);
+
       // 计划层：事件检测 + 本地规则反射
       boolean llmNeeded = this.brain.tick();
       if (this.context.events.consume(this.context.events.hostileSpotted)
@@ -164,6 +170,7 @@ public final class AutopilotSession {
             this.context.events.taskFailed.set(true);
             player.sendSystemMessage(Component.literal("[AutoPilot] 任务失败（" + result + "）：" + task.describe()));
          }
+         this.context.learning.onTaskEnd(result == TaskResult.SUCCESS, task.describe());
          this.queue.finishCurrent();
       }
 
@@ -176,6 +183,7 @@ public final class AutopilotSession {
             AutopilotMod.LOGGER.warn(msg.replace("\n", " | "));
             player.sendSystemMessage(Component.literal(msg));
             this.context.events.stuck.set(true);
+            this.context.learning.onStuck();
          }
       } else {
          this.watchedTask = task;
@@ -206,6 +214,7 @@ public final class AutopilotSession {
          AutopilotMod.LOGGER.warn(full.replace("\n", " | "));
          player.sendSystemMessage(Component.literal(full));
          this.context.events.stuck.set(true);
+         this.context.learning.onStuck();
       }
    }
 

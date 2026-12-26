@@ -29,6 +29,12 @@ public final class AutopilotConfig {
     public boolean pathGreedyFallback = true;
     /** 世界快照半径（格），决定跨区块全局规划范围；客户端已加载区块有限时自动收缩。 */
     public int pathSnapshotRadius = 48;
+    /** 移动前是否做视线（clip）校验，被挡立即重寻而非等卡住脱困。 */
+    public boolean pathLineOfSight = true;
+    /** 路径点推进失败计数阈值（tick）：连续 N tick 无法靠近当前点则强制推进。 */
+    public int pathFollowFailTicks = 15;
+    /** 路径抽样重验证间隔（tick）：每 N tick 校验前方几个 waypoint 是否仍可通行。 */
+    public int pathVerifyIntervalTicks = 20;
 
     // ===== AI 大模型 =====
     public boolean aiEnabled = false;
@@ -82,6 +88,16 @@ public final class AutopilotConfig {
     public boolean safetyProtectPlayerBlocks = true;
     /** 单次 AI 动作坐标与玩家距离上限（格），超距参数判非法。 */
     public double safetyMaxActionDistance = 96.0;
+
+    // ===== 内置学习 AI（离线脚本智能体 + 增量学习，无 LLM 也能采集/建造/生存）=====
+    /** 无 LLM 接管时启用离线 FSM 智能体（目标栈驱动，自动采集/建造/生存）。 */
+    public boolean offlineAiEnabled = true;
+    /** 增量学习开关（经验采集 + 多臂老虎机 + Q 表 + 空间记忆）。 */
+    public boolean learningEnabled = true;
+    /** 经验/学习模型持久化间隔（tick，20 tick=1 秒）。 */
+    public int learningSaveIntervalTicks = 1200;
+    /** 有网时把「经验摘要」注入 LLM prompt，让云端大模型少重复犯错。 */
+    public boolean llmInjectExperience = true;
 
     // ===== UI / 工程 =====
     public boolean hudEnabled = true;

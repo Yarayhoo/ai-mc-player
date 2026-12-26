@@ -7,6 +7,7 @@ import com.autopilot.client.action.MiningController;
 import com.autopilot.client.control.InteractionController;
 import com.autopilot.client.control.MovementController;
 import com.autopilot.client.control.RotationController;
+import com.autopilot.client.learning.LearningSystem;
 import com.autopilot.client.pathfinding.AsyncPathfinder;
 import com.autopilot.client.perception.WorldScanner;
 import com.autopilot.client.safety.SafetyGuardrails;
@@ -27,6 +28,7 @@ public final class AutopilotContext {
    public final WorldScanner scanner;
    public final AsyncPathfinder pathfinder;
    public final SafetyGuardrails safety;
+   public final LearningSystem learning;
    public final EventBus events = new EventBus();
 
    /** 调试用：最近一次寻路路径（供 HUD 小地图显示）。 */
@@ -44,6 +46,7 @@ public final class AutopilotContext {
       this.scanner = new WorldScanner(minecraft);
       this.pathfinder = new AsyncPathfinder();
       this.safety = new SafetyGuardrails(config);
+      this.learning = new LearningSystem(config);
    }
 
    public LocalPlayer player() {

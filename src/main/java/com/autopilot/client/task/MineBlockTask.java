@@ -29,6 +29,7 @@ public final class MineBlockTask implements Task {
         // 安全护栏：受保护方块 / 会挖开岩浆
         if (!ctx.safety.isSafeToBreak(ctx.level(), this.pos)) {
             p.sendSystemMessage(Component.literal("[AutoPilot] 安全护栏拒绝挖掘: " + this.pos.toShortString()));
+            ctx.learning.onHazard(this.pos);
             ctx.interaction.stopBreaking();
             ctx.mining.reset();
             ctx.events.taskFailed.set(true);
@@ -39,6 +40,7 @@ public final class MineBlockTask implements Task {
         if (state.isAir()) {
             ctx.interaction.stopBreaking();
             ctx.mining.reset();
+            ctx.learning.onMined(this.pos); // 记录资源点
             return TaskResult.SUCCESS;
         }
 

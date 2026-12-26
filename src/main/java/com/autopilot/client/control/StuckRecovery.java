@@ -134,6 +134,11 @@ public final class StuckRecovery {
       return this.phase;
    }
 
+   /** 当前绕行方向（+1 右 / -1 左），供学习系统（多臂老虎机）反哺。 */
+   public int detourSide() {
+      return this.detourSide;
+   }
+
    public String pollAnnouncement() {
       String msg = this.pendingAnnouncement;
       this.pendingAnnouncement = null;

@@ -228,7 +228,10 @@ public final class AiAgent {
         if (!summary.isBlank()) {
             content += "\n\n[长记忆（已做过什么 / 资源在哪）]\n" + summary;
         }
-        content += "\n\n请根据观测与记忆决定下一步行动（调用一个或多个函数）。";
+        if (this.config.llmInjectExperience) {
+            content += "\n\n[经验摘要（避免重复犯错）]\n" + this.ctx.learning.experienceSummary();
+        }
+        content += "\n\n请根据观测、记忆与经验决定下一步行动（调用一个或多个函数）。";
 
         LinkedHashMap<String, Object> userMsg = new LinkedHashMap<>();
         userMsg.put("role", "user");

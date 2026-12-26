@@ -14,6 +14,7 @@ public final class MoveToTask implements Task {
     private final float speed;
     private final Navigator nav = new Navigator();
     private final StuckRecovery stuck = new StuckRecovery();
+    private StuckRecovery.Phase lastPhase = StuckRecovery.Phase.NONE;
 
     public MoveToTask(Vec3 target) {
         this(target, 1.0F);
@@ -34,6 +35,7 @@ public final class MoveToTask implements Task {
         // 安全护栏：目标落入岩浆/虚空则放弃
         if (!ctx.safety.isSafeDestination(ctx.level(), this.target)) {
             announce(p, "目标不安全（岩浆/虚空），已取消移动");
+            ctx.learning.onHazard(BlockPos.containing(this.target.x, this.target.y, this.target.z));
             ctx.movement.reset();
             ctx.events.taskFailed.set(true);
             return TaskResult.FAILURE;
@@ -65,6 +67,14 @@ public final class MoveToTask implements Task {
             ctx.events.taskFailed.set(true);
             return TaskResult.FAILURE;
         }
+        // 学习反哺：记录绕行脱困结果（左绕 vs 右绕 多臂老虎机）
+        StuckRecovery.Phase now = this.stuck.phase();
+        if (this.lastPhase == StuckRecovery.Phase.DETOUR && now == StuckRecovery.Phase.NONE) {
+            ctx.learning.recordDetour(this.stuck.detourSide(), true);
+        } else if (now == StuckRecovery.Phase.GIVE_UP) {
+            ctx.learning.recordDetour(this.stuck.detourSide(), false);
+        }
+        this.lastPhase = now;
         String ann = this.stuck.pollAnnouncement();
         if (ann != null) {
             announce(p, ann);

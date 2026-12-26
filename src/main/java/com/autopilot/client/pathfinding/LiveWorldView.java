@@ -27,12 +27,13 @@ public final class LiveWorldView implements WorldView {
         return shape.isEmpty();
     }
 
-    private static boolean isLava(BlockState s) {
-        return s.is(Blocks.LAVA) || s.is(Blocks.FLOWING_LAVA);
+    @Override
+    public boolean isHazardous(BlockPos pos) {
+        BlockState state = this.level.getBlockState(pos);
+        return isLava(state) || state.is(Blocks.CACTUS);
     }
 
-    @Override
-    public boolean isStandable(BlockPos pos) {
-        return this.isPassable(pos) && this.isPassable(pos.above()) && !this.isPassable(pos.below());
+    private static boolean isLava(BlockState s) {
+        return s.is(Blocks.LAVA) || s.is(Blocks.FLOWING_LAVA);
     }
 }

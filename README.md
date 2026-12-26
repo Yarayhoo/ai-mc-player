@@ -2,7 +2,7 @@
 
 一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。
 
-> 版本：`0.3.0`（在 `autopilot-0.2.6.jar` 基础上重构）
+> 版本：`0.4.0`（在 `autopilot-0.2.6.jar` 基础上重构，0.3.0 → 0.4.0 加入寻路增强与内置学习 AI）
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
 
 ---
@@ -38,6 +38,21 @@
 ### ➕ 新增右键交互
 `interactBlock`（指定面 + 潜行）、`useItemOnEntity`（右键实体：喂食/交易/装鞍）、`dropItem`（丢弃）、`swapHands`（交换双手）、`holdUse`（持续使用：进食/拉弓）、`sneak`（潜行）。
 
+### 🔧 寻路增强（v0.4.0）
+- **岩浆/仙人掌不可站**：`WorldView.isHazardous` 让脚下是岩浆/仙人掌的位置判为不可站，挡掉大量「走进岩浆」的路径。
+- **视线校验**：移动前对 waypoint 做 `clip()` 射线检测，被挡立即重寻，不必等卡住脱困慢悠悠自救。
+- **推进失败计数**：`Path.follow` 用「连续 N tick 无法靠近即强制推进」替代固定 0.3 格阈值，不再在单个点前死等。
+- **贪心侧向滑移**：无完整路径时「朝目标走一格 + 障碍侧向滑移（沿墙走）」，不直线硬撞。
+- **路径重验证**：每 N tick 抽样校验前方 waypoint 是否仍可通行；世界切换自动 reset。
+
+### 🧠 内置学习 AI（v0.4.0，无 LLM 也能玩）
+- **经验采集**：任务成败、掉血/坠落、采集资源、卡住次数等作为奖励信号。
+- **多臂老虎机**：学「这种地形下左绕 vs 右绕哪个更常脱困」，反哺寻路绕障方向。
+- **情境→动作 Q 表**：按（血量/威胁/饥饿/时间/地形）学「何时进攻/撤退/进食/躲避」。
+- **空间记忆**：危险区（岩浆/悬崖/刷怪点）、资源点、已探索区块持久化，避免反复踩坑。
+- **反哺**：绕行方向/进食/战斗偏好写回 `BrainController`；有网时经验摘要注入 LLM prompt。
+- **离线脚本智能体**：`OfflineAgent` 用完整 FSM + 目标栈（生存 > 采集 > 建造 > 探索），不联网也能完成采集/建造/生存闭环。
+
 ---
 
 ## 二、构建
@@ -49,7 +64,7 @@
 ./gradlew build          # Linux / Git Bash
 gradlew.bat build        # Windows
 
-# 产物：build/libs/autopilot-0.3.0.jar，放入 mods/ 即可
+# 产物：build/libs/autopilot-0.4.0.jar，放入 mods/ 即可
 ```
 
 若仓库未含 `gradle/wrapper/gradle-wrapper.jar`（网络受限），先本地安装 Gradle 9.8.2 后：
@@ -96,9 +111,10 @@ src/main/java/com/autopilot/
 └── client/
     ├── AutopilotClient.java    # 命令/键位/HUD/配置面板接线
     ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
-    ├── brain/                  # 计划层：BrainController(事件+反射)/PlanStep
+    ├── brain/                  # 计划层：BrainController(事件+反射+反哺)/OfflineAgent(离线FSM)/PlanStep
+    ├── learning/               # 内置学习：LearningSystem/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
     ├── safety/                 # 安全层：SafetyGuardrails/ProtectedBlocks
-    ├── pathfinding/            # 技能层：AsyncPathfinder/Pathfinder(JPS)/WorldView/SnapshotWorldView/Navigator
+    ├── pathfinding/            # 技能层：AsyncPathfinder/Pathfinder(JPS)/WorldView(危险判定)/SnapshotWorldView/Navigator(视线+侧向滑移)
     ├── control/ action/ task/  # 技能层：控制器与任务（含新增右键任务）
     ├── ui/                     # 工程化：ConfigScreen/HudOverlay/KeyBindings
     └── mixin/ core/ perception/ diagnostics/

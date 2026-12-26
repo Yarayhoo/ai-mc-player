@@ -18,6 +18,14 @@ _src/
 _extract/
 _tools/
 
+# 本地数据与临时备份
+.workbuddy/
+src.zip
+
+# 构建产物（原始基线 jar 除外，其已由 git 跟踪）
+autopilot-*.jar
+build/libs/
+
 # 运行时
 logs/
 *.log
