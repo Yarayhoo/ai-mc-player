@@ -1,9 +1,23 @@
 # AutoPilot — 完全接管玩家游玩的 Minecraft 模组（Fabric / Minecraft 26.3）
 
-一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.3-3c8527?style=flat-square)](https://www.minecraft.net)
+[![Fabric API](https://img.shields.io/badge/Fabric_API-0.170.0%2B26.3-c7a54a?style=flat-square)](https://modrinth.com/mod/fabric-api)
+[![Java](https://img.shields.io/badge/Java-25-e76f00?style=flat-square)](https://adoptium.net)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-> 版本：`0.4.0`（在 `autopilot-0.2.6.jar` 基础上重构，0.3.0 → 0.4.0 加入寻路增强与内置学习 AI）
+一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。**不联网也能玩**——内置的 `OfflineAgent`（FSM + 目标栈）和增量学习系统（多臂老虎机 + Q 表 + 空间记忆）让模组在无 LLM 时同样能采集、建造、生存。
+
+> 版本：`0.5.0`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 编译产物发布）
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
+
+---
+
+## 快速开始（下载即用）
+
+1. **环境**：安装 Minecraft **26.3** + Fabric Loader **0.20.1** + [Fabric API](https://modrinth.com/mod/fabric-api) `0.170.0+26.3`（Java 25 运行环境）。
+2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.5.0.jar`，放入游戏目录 `mods/` 文件夹。
+3. **使用**：进入游戏（单人世界）后输入 `/autopilot` 查看全部命令；`/autopilot ai on 挖点木头` 即可让 AI 接管。
+4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），按 `K` 打开图形化配置面板；不接 LLM 也能用内置离线智能体。
 
 ---
 
@@ -130,3 +144,17 @@ src/main/java/com/autopilot/
 3. **背包/交互**：食物判断 `stack.has(DataComponents.FOOD)`（无 `isEdible()`）；丢弃用 `MultiPlayerGameMode.dropItem(player, whole)`；右键实体 `gm.interact(player, entity, new EntityHitResult(entity), hand)`；交换双手发 `ServerboundPlayerActionPacket(SWAP_ITEM_WITH_OFFHAND, pos, DOWN)`。
 4. **岩浆**：26.3 无 `Blocks.FLOWING_LAVA`，统一用 `Blocks.LAVA`。
 5. **当前屏幕**：`Minecraft.screen` 字段已移除，改 `setScreenAndShow(Screen)`；检测界面打开用 Fabric `ScreenEvents.AFTER_INIT`。
+
+---
+
+## 六、许可证
+
+[MIT License](LICENSE) — Copyright (c) 2026 AutoPilot contributors。可自由使用、修改、分发，但需保留版权与许可声明。
+
+---
+
+## 七、免责声明
+
+- 本模组**仅供单人模式 / 私有服务器学习研究**使用。请勿在未获许可的公共服务器上运行自动化代理，这可能违反服务器规则并被封禁。
+- 「完全接管玩家游玩」指自动化客户端操作能力，不代表绕过任何账号/平台/游戏的授权或安全机制。
+- 请自行评估 AI 决策带来的风险（如误操作、消耗资源），本项目对由此产生的任何损失不承担责任。
