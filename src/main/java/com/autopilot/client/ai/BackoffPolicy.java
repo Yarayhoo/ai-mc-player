@@ -13,7 +13,7 @@ public final class BackoffPolicy {
     public void recordFailure(long baseMillis, double multiplier, long maxMillis) {
         this.failures++;
         double delay = (double) baseMillis * Math.pow(multiplier, (double) (this.failures - 1));
-        this.nextAttemptAt = System.currentTimeMillis() + Math.min(delay, (double) maxMillis);
+        this.nextAttemptAt = System.currentTimeMillis() + (long) Math.min(delay, (double) maxMillis);
     }
 
     public boolean shouldWait() {

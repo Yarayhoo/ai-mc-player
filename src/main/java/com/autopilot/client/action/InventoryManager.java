@@ -2,8 +2,10 @@ package com.autopilot.client.action;
 
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -52,7 +54,7 @@ public final class InventoryManager {
 
     /** 查找可食用的食物槽位。 */
     public int findFoodSlot() {
-        return this.findHotbarSlot(st -> !st.isEmpty() && st.isEdible());
+        return this.findHotbarSlot(st -> !st.isEmpty() && st.has(DataComponents.FOOD));
     }
 
     /** 丢弃指定槽位（-1 表示当前手持）。 */
@@ -64,6 +66,9 @@ public final class InventoryManager {
         if (slot >= 0 && slot < 9) {
             this.selectSlot(slot);
         }
-        p.drop(true);
+        MultiPlayerGameMode gm = this.mc.gameMode;
+        if (gm != null) {
+            gm.dropItem(p, true);
+        }
     }
 }

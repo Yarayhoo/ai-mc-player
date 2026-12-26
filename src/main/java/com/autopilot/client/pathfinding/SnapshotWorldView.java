@@ -37,7 +37,7 @@ public final class SnapshotWorldView implements WorldView {
                 continue; // 默认可通行
             }
             BlockPos imm = pos.immutable();
-            if (state.is(Blocks.LAVA) || state.is(Blocks.FLOWING_LAVA) || state.is(Blocks.CACTUS)) {
+            if (state.is(Blocks.LAVA) || state.is(Blocks.CACTUS)) {
                 view.passable.put(imm, false);
                 view.hazardous.add(imm);
                 continue;

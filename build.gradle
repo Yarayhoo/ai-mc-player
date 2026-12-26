@@ -1,5 +1,6 @@
 plugins {
-    id 'fabric-loom' version '1.19.7'
+    // Minecraft 26.1 起不再混淆，需用非重映射版 Loom（net.fabricmc.fabric-loom）
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
     id 'maven-publish'
 }
 
@@ -16,9 +17,9 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // 非混淆版本（26.1+）无 modImplementation 配置，mod 依赖直接用 implementation
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
 processResources {

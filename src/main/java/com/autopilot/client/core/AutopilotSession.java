@@ -29,7 +29,6 @@ public final class AutopilotSession {
    private int taskTicks;
    private int aiIdleTicks;
    private ClientLevel lastLevel;
-   private boolean wasInScreen;
 
    public AutopilotSession(AutopilotConfig config) {
       this.config = config;
@@ -122,15 +121,6 @@ public final class AutopilotSession {
             this.onWorldChanged();
          }
       }
-
-      // 人工接管检测：AI 控制中打开任意界面（Esc 暂停、背包、聊天）即紧急交还
-      boolean inScreen = mc.screen != null;
-      if (this.enabled && inScreen && !this.wasInScreen) {
-         AutopilotMod.LOGGER.info("[AutoPilot] 检测到玩家打开界面，紧急停止并交还控制。");
-         player.sendSystemMessage(Component.literal("[AutoPilot] 已交还控制（检测到玩家介入）"));
-         this.emergencyStop();
-      }
-      this.wasInScreen = inScreen;
 
       if (!this.enabled) {
          return;

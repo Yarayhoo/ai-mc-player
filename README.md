@@ -57,25 +57,24 @@
 
 ## 二、构建
 
-**前置：JDK 25**（`options.release=25`，Minecraft 26.3 类文件为 Java 25 字节码，javac 17 无法读取）。
+**前置：JDK 25 + Gradle 9.9.4**（Minecraft 26.3 类文件为 Java 25 字节码，javac 17 无法读取）。本仓库已实测编译通过（`BUILD SUCCESSFUL`）。
+
+关键配置（已在 `build.gradle` 配好）：
+- 插件：`net.fabricmc.fabric-loom` **1.20.2**（未混淆版本专用，MC 26.1+；旧 `fabric-loom` 只支持混淆版本）
+- 依赖：未混淆版本**无需 mappings**，mod 依赖直接用 `implementation`
 
 ```bash
-# 若已配置 gradle-wrapper.jar，直接：
-./gradlew build          # Linux / Git Bash
-gradlew.bat build        # Windows
+# 设置 Java 25（Windows 实际路径，按你的环境调整）
+export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8wekyb3d8bbwe/LocalCache/Local/runtime/java-runtime-epsilon/windows-x64/java-runtime-epsilon"
+
+# 编译（Gradle 装在 D:\gradle\gradle-9.9.4，可按需调整）
+"/d/gradle/gradle-9.9.4/bin/gradle.bat" build --no-daemon
 
 # 产物：build/libs/autopilot-0.4.0.jar，放入 mods/ 即可
 ```
 
-若仓库未含 `gradle/wrapper/gradle-wrapper.jar`（网络受限），先本地安装 Gradle 9.8.2 后：
-
-```bash
-gradle wrapper --gradle-version 9.8.2   # 生成 wrapper
-gradle build
-```
-
-> 注：Minecraft 26.1 起 Mojang 停止混淆、使用官方映射，Loom/Gradle 主要用于拉取依赖；
-> 理论上也可直接 `javac` 官方类名编译，但标准流程仍推荐用 Loom。
+> 注：Minecraft 26.1 起 Mojang 停止混淆，26.3 用官方类名直接编译（无需 remap/mappings）。
+> Gradle 发行版可从腾讯云镜像下载：`https://mirrors.cloud.tencent.com/gradle/gradle-9.9.4-bin.zip`
 
 ---
 
@@ -122,13 +121,12 @@ src/main/java/com/autopilot/
 
 ---
 
-## 五、API 假设与可能需要微调的点
+## 五、已适配的 26.3 API（编译实测通过）
 
-以下 API 依据 Minecraft 26.3 官方映射与 Fabric 文档编写，若编译报错，最可能需微调这几处：
+以下 26.3 的 API 差异已在代码中适配并实测编译通过，供后续维护参考：
 
-1. **键位**：`KeyMapping` / `KeyMapping.Category.register` / `InputConstants.Type.KEYBOARD` / `KeyMapping.consumeClick()`。`InputConstants` 的包路径若为 `net.minecraft.client.InputConstants`（而非 `com.mojang.blaze3d.platform.InputConstants`），改一处 import 即可（26.3 输入已 SDL 化）。
-2. **HUD**：`HudElementRegistry.attachElementBefore` / `VanillaHudElements.CHAT` / `GuiGraphicsExtractor` / `DeltaTracker` 的 import 路径，以本机 Fabric API 实际包名为准（方法名 `fill`/`text` 来自官方文档）。
-3. **背包/交互**：`ItemStack.isEdible()`、`Player.drop(boolean)`、`Inventory.swapHands()` 三个方法名若与 26.3 实际签名有出入，各改一行即可。
-4. **开界面**：`Minecraft.setScreenAndShow(Screen)`（26.2 起 `setScreen` 改名）。
-
-其余均复用原 jar 中已验证可编译的官方映射 API（`Identifier`、`BlockPos.containing`、`Component.literal`、`ClientInput`/`Input`、`MultiPlayerGameMode` 等）。
+1. **键位**：`KeyBindingHelper` → `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper`（`keybinding` 包已更名 `keymapping`）；键位常量用 `InputConstants.KEY_K`（int），分类用 `KeyMapping.Category.MISC`。
+2. **HUD**：`HudElementRegistry`/`VanillaHudElements` 在 `...rendering.v1.hud` 子包；回调方法名 `extractRenderState(GuiGraphicsExtractor, DeltaTracker)`；`DeltaTracker` 在 `net.minecraft.client` 包。
+3. **背包/交互**：食物判断 `stack.has(DataComponents.FOOD)`（无 `isEdible()`）；丢弃用 `MultiPlayerGameMode.dropItem(player, whole)`；右键实体 `gm.interact(player, entity, new EntityHitResult(entity), hand)`；交换双手发 `ServerboundPlayerActionPacket(SWAP_ITEM_WITH_OFFHAND, pos, DOWN)`。
+4. **岩浆**：26.3 无 `Blocks.FLOWING_LAVA`，统一用 `Blocks.LAVA`。
+5. **当前屏幕**：`Minecraft.screen` 字段已移除，改 `setScreenAndShow(Screen)`；检测界面打开用 Fabric `ScreenEvents.AFTER_INIT`。

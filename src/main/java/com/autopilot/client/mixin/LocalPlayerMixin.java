@@ -19,6 +19,6 @@ public abstract class LocalPlayerMixin {
       )}
    )
    private void autopilot$afterInputTick(CallbackInfo ci) {
-      AutopilotClient.onPlayerAiStep((LocalPlayer)this);
+      AutopilotClient.onPlayerAiStep((LocalPlayer) (Object) this);
    }
 }

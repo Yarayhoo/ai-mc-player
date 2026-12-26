@@ -109,6 +109,6 @@ public final class SafetyGuardrails {
     }
 
     private static boolean isLava(BlockState s) {
-        return s.is(Blocks.LAVA) || s.is(Blocks.FLOWING_LAVA);
+        return s.is(Blocks.LAVA);
     }
 }

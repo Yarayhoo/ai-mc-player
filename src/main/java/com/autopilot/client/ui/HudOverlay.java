@@ -4,18 +4,18 @@ import com.autopilot.AutopilotMod;
 import com.autopilot.client.AutopilotClient;
 import com.autopilot.client.core.AutopilotSession;
 import java.util.List;
-import net.fabricmc.fabric.api.client.rendering.v1.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.util.DeltaTracker;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * HUD 调试叠加层：显示接管状态、AI 状态、当前任务、目标、错误，以及寻路路径小地图。
  * 用于定位「为什么卡住 / 为什么乱走」。
  *
- * 注意：26.3 的 HUD API 为 HudElementRegistry + GuiGraphicsExtractor（原 HudRenderCallback 已迁移）。
+ * 注意：26.3 的 HUD API 为 HudElementRegistry（hud 子包）+ GuiGraphicsExtractor + extractRenderState。
  */
 public final class HudOverlay {
     private static final int ARGB_TEXT = 0xFFFFFFFF;
@@ -28,10 +28,10 @@ public final class HudOverlay {
     }
 
     public static void register() {
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, AutopilotMod.id("overlay"), HudOverlay::render);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, AutopilotMod.id("overlay"), HudOverlay::extractRenderState);
     }
 
-    private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+    private static void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         AutopilotSession s = AutopilotClient.session();
         if (s == null || !s.config().hudEnabled || mc.player == null || mc.font == null) {

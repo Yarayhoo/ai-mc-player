@@ -2,13 +2,16 @@ package com.autopilot.client.control;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 
 /**
  * 与世界交互的控制器（挖掘、放置、使用物品、右键实体等）。
@@ -89,7 +92,7 @@ public final class InteractionController {
     public void useItemOnEntity(LocalPlayer player, Entity target) {
         MultiPlayerGameMode gm = this.gameMode();
         if (player != null && gm != null && target != null && this.canInteract() && !this.consumeCooldown()) {
-            gm.interact(player, target, InteractionHand.MAIN_HAND);
+            gm.interact(player, target, new EntityHitResult(target), InteractionHand.MAIN_HAND);
             this.armCooldown();
         }
     }
@@ -103,11 +106,17 @@ public final class InteractionController {
         }
     }
 
-    /** 交换主手与副手（F 键）。 */
+    /** 交换主手与副手（F 键，发 SWAP_ITEM_WITH_OFFHAND 包）。 */
     public void swapHands() {
         LocalPlayer p = this.mc.player;
-        if (p != null && p.getInventory() != null) {
-            p.getInventory().swapHands();
+        if (p == null) {
+            return;
+        }
+        ClientPacketListener conn = this.mc.getConnection();
+        if (conn != null) {
+            conn.send(new ServerboundPlayerActionPacket(
+                    ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND,
+                    p.blockPosition(), Direction.DOWN));
         }
     }
 

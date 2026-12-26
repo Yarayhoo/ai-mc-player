@@ -18,6 +18,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -45,6 +46,14 @@ public final class AutopilotClient implements ClientModInitializer {
                         new ConfigScreen(session.config(), () -> session.ai().onConfigChanged())),
                 () -> emergencyStop("紧急停止（键位触发）"));
         HudOverlay.register();
+
+        // 人工接管检测：AI 控制中打开任意界面（Esc 暂停/背包/聊天）即紧急交还
+        ScreenEvents.AFTER_INIT.register((client, screen, firstInit, screenW) -> {
+            if (session != null && session.isEnabled()) {
+                AutopilotMod.LOGGER.info("[AutoPilot] 检测到玩家打开界面，紧急停止并交还控制。");
+                session.emergencyStop();
+            }
+        });
 
         AutopilotMod.LOGGER.info("[AutoPilot] 客户端已就绪，输入 /autopilot 查看用法。");
     }
@@ -132,7 +141,7 @@ public final class AutopilotClient implements ClientModInitializer {
                                                     session.submit(new MoveToTask(new Vec3(x, y, z)));
                                                     feedback(ctx.getSource(), "已提交移动任务: " + x + ", " + y + ", " + z);
                                                     return 1;
-                                                }))))))
+                                                })))))
                         .then(ClientCommands.literal("interact")
                                 .then(ClientCommands.argument("x", DoubleArgumentType.doubleArg())
                                         .then(ClientCommands.argument("y", DoubleArgumentType.doubleArg())
@@ -146,7 +155,7 @@ public final class AutopilotClient implements ClientModInitializer {
                                                             session.submit(new UseItemOnTask(pos, face, false));
                                                             feedback(ctx.getSource(), "已提交右键交互: " + pos.toShortString());
                                                             return 1;
-                                                        })))))))
+                                                        }))))))
                         .then(ClientCommands.literal("useEntity")
                                 .then(ClientCommands.argument("type", StringArgumentType.word()).executes(ctx -> {
                                     String type = StringArgumentType.getString(ctx, "type");
