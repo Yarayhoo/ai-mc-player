@@ -46,6 +46,13 @@ public final class QTable {
         qv[a] += ALPHA * (reward + GAMMA * maxNext - qv[a]);
     }
 
+    /** 监督式更新：把演示动作以「示范奖励」直接注入 Q 值（等价于监督初始化），加速收敛。 */
+    public void supervise(String context, Action action, double reward) {
+        double[] qv = this.q.computeIfAbsent(context, k -> new double[Action.values().length]);
+        int a = action.ordinal();
+        qv[a] += ALPHA * (reward - qv[a]);
+    }
+
     public Map<String, double[]> snapshot() {
         return new HashMap<>(this.q);
     }

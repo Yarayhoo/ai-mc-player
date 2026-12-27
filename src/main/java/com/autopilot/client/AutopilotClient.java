@@ -9,8 +9,6 @@ import com.autopilot.client.task.MineBlockTask;
 import com.autopilot.client.task.MoveToTask;
 import com.autopilot.client.task.UseItemOnEntityTask;
 import com.autopilot.client.task.UseItemOnTask;
-import com.autopilot.client.ui.ConfigScreen;
-import com.autopilot.client.ui.HudOverlay;
 import com.autopilot.client.ui.KeyBindings;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -41,11 +39,7 @@ public final class AutopilotClient implements ClientModInitializer {
         session = new AutopilotSession(config);
         this.registerCommands();
 
-        KeyBindings.register(
-                () -> Minecraft.getInstance().setScreenAndShow(
-                        new ConfigScreen(session.config(), () -> session.ai().onConfigChanged())),
-                () -> emergencyStop("紧急停止（键位触发）"));
-        HudOverlay.register();
+        KeyBindings.register(() -> emergencyStop("紧急停止（键位触发）"));
 
         // 人工接管检测：AI 控制中打开任意界面（Esc 暂停/背包/聊天）即紧急交还
         ScreenEvents.AFTER_INIT.register((client, screen, firstInit, screenW) -> {
@@ -78,7 +72,7 @@ public final class AutopilotClient implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 ClientCommands.literal("autopilot")
                         .executes(ctx -> {
-                            feedback(ctx.getSource(), "用法: /autopilot <on|off|toggle|status|stop|gui|reload|mine|goto|interact|useEntity> 或 /autopilot ai <...>");
+                            feedback(ctx.getSource(), "用法: /autopilot <on|off|toggle|status|stop|reload|mine|goto|interact|useEntity|watch|debug> 或 /autopilot ai <...>");
                             return 1;
                         })
                         .then(ClientCommands.literal("on").executes(ctx -> {
@@ -108,12 +102,23 @@ public final class AutopilotClient implements ClientModInitializer {
                             emergencyStop("停止");
                             return 1;
                         }))
-                        .then(ClientCommands.literal("gui").executes(ctx -> {
-                            Minecraft.getInstance().setScreenAndShow(
-                                    new ConfigScreen(session.config(), () -> session.ai().onConfigChanged()));
-                            feedback(ctx.getSource(), "已打开配置面板（改动即时生效并保存）");
-                            return 1;
-                        }))
+                        .then(ClientCommands.literal("watch")
+                                .executes(ctx -> {
+                                    boolean on = !session.context().learning.isWatchMode();
+                                    session.context().learning.setWatchMode(on);
+                                    feedback(ctx.getSource(), "观察模式已" + (on ? "开启（正常游玩，模组静默学习）" : "关闭"));
+                                    return 1;
+                                })
+                                .then(ClientCommands.literal("on").executes(ctx -> {
+                                    session.context().learning.setWatchMode(true);
+                                    feedback(ctx.getSource(), "观察模式已开启：正常游玩，模组静默学习并持久化");
+                                    return 1;
+                                }))
+                                .then(ClientCommands.literal("off").executes(ctx -> {
+                                    session.context().learning.setWatchMode(false);
+                                    feedback(ctx.getSource(), "观察模式已关闭");
+                                    return 1;
+                                })))
                         .then(ClientCommands.literal("reload").executes(ctx -> {
                             AutopilotConfig fresh = ConfigStore.load();
                             ConfigStore.copyInto(fresh, session.config());

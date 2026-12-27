@@ -38,7 +38,7 @@ public final class AsyncPathfinder {
     /** 同步寻路（主线程，仅当关闭异步时使用）。 */
     public Path findPathSync(ClientLevel level, BlockPos start, BlockPos goal,
                              int maxNodes, long timeoutMillis, boolean jps) {
-        return this.pathfinder.findPath(new LiveWorldView(level), start, goal, maxNodes, timeoutMillis, jps);
+        return this.pathfinder.findPath(new LiveWorldView(level, start.getY()), start, goal, maxNodes, timeoutMillis, jps);
     }
 
     public void shutdown() {

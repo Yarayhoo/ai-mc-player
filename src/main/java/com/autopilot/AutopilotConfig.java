@@ -98,12 +98,12 @@ public final class AutopilotConfig {
     public int learningSaveIntervalTicks = 1200;
     /** 有网时把「经验摘要」注入 LLM prompt，让云端大模型少重复犯错。 */
     public boolean llmInjectExperience = true;
+    /** 观察模式：玩家正常玩，模组静默学习（把演示动作监督式注入 Q 表与绕障方向）。 */
+    public boolean watchMode = false;
 
     // ===== UI / 工程 =====
-    public boolean hudEnabled = true;
-    public boolean hudShowPath = true;
-    public boolean hudShowTask = true;
-    public boolean hudShowObservation = false;
+    /** 调试 HUD 开关（默认关闭；调试信息由 /autopilot debug 输出到聊天栏）。 */
+    public boolean hudEnabled = false;
     /** API Key 加密存储（AES-GCM，密钥派生自本机用户；失败时回退明文并告警）。 */
     public boolean encryptApiKey = true;
 }

@@ -7,7 +7,7 @@
 
 一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。**不联网也能玩**——内置的 `OfflineAgent`（FSM + 目标栈）和增量学习系统（多臂老虎机 + Q 表 + 空间记忆）让模组在无 LLM 时同样能采集、建造、生存。
 
-> 版本：`0.5.0`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 编译产物发布）
+> 版本：`0.6.0`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图寻路重写 + 观察学习 + 精简 UI）
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
 
 ---
@@ -15,9 +15,9 @@
 ## 快速开始（下载即用）
 
 1. **环境**：安装 Minecraft **26.3** + Fabric Loader **0.20.1** + [Fabric API](https://modrinth.com/mod/fabric-api) `0.170.0+26.3`（Java 25 运行环境）。
-2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.5.0.jar`，放入游戏目录 `mods/` 文件夹。
+2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.0.jar`，放入游戏目录 `mods/` 文件夹。
 3. **使用**：进入游戏（单人世界）后输入 `/autopilot` 查看全部命令；`/autopilot ai on 挖点木头` 即可让 AI 接管。
-4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），按 `K` 打开图形化配置面板；不接 LLM 也能用内置离线智能体。
+4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），通过 `config/autopilot.json` 或 `/autopilot` 命令配置；不接 LLM 也能用内置离线智能体。
 
 ---
 
@@ -44,9 +44,8 @@
 - **交互保护**：`InteractionController` 所有 `MultiPlayerGameMode` 调用加判空 + 死亡/无权限 + 冷却延迟保护。
 
 ### 🟢 工程化
-- **图形化配置面板**：`ConfigScreen`（按 `K` 或 `/autopilot gui`），改动即时生效并保存。
-- **HUD 调试**：`HudOverlay` 显示接管/AI/任务/目标/错误 + 寻路路径小地图。
-- **配置热更新**：`/autopilot reload` 从磁盘重载并即时生效。
+- **配置即文件**：全部字段集中在 `config/autopilot.json`，`/autopilot reload` 热更新即时生效，无需 GUI（v0.6.0 起移除图形面板与常驻 HUD）。
+- **调试走聊天栏**：`/autopilot debug` 输出诊断信息，不占屏幕。
 - **API Key 加密**：`ConfigStore` 用 AES-GCM（密钥派生自本机用户名）加密 Key，失败自动回退明文。
 
 ### ➕ 新增右键交互
@@ -59,6 +58,12 @@
 - **贪心侧向滑移**：无完整路径时「朝目标走一格 + 障碍侧向滑移（沿墙走）」，不直线硬撞。
 - **路径重验证**：每 N tick 抽样校验前方 waypoint 是否仍可通行；世界切换自动 reset。
 
+### 🗺️ 二维高度图寻路（v0.6.0，重写而非打补丁）
+- **二维高度图**：`SnapshotWorldView` 从 3D 立方体改为 `short[97][97]` 高度图 + `byte[97][97]` 顶部障碍，`isStandable` 变成 O(1) 数组访问，内存 91 万 → 1 万格，快 1~2 个数量级。
+- **有状态沿墙走**：贪心降级记录「绕行方向 + 已沿墙格数」的滑移状态机，持续沿墙直到绕过，而非每 tick 重新试探。
+- **分段目标**：目标超出快照半径时先取半径内中间点作子目标逐段推进，避免为够不着的远目标反复做整张快照。
+- **可达性判定 + 拐角 steering**：`manhattan<=2` 换成「视线可见 + 距离<3」；clip/verify 从「每 tick」改为「路径点切换时」才做，杜绝切角并大幅降低开销。
+
 ### 🧠 内置学习 AI（v0.4.0，无 LLM 也能玩）
 - **经验采集**：任务成败、掉血/坠落、采集资源、卡住次数等作为奖励信号。
 - **多臂老虎机**：学「这种地形下左绕 vs 右绕哪个更常脱困」，反哺寻路绕障方向。
@@ -66,6 +71,11 @@
 - **空间记忆**：危险区（岩浆/悬崖/刷怪点）、资源点、已探索区块持久化，避免反复踩坑。
 - **反哺**：绕行方向/进食/战斗偏好写回 `BrainController`；有网时经验摘要注入 LLM prompt。
 - **离线脚本智能体**：`OfflineAgent` 用完整 FSM + 目标栈（生存 > 采集 > 建造 > 探索），不联网也能完成采集/建造/生存闭环。
+
+### 👀 观察学习（v0.6.0）
+- **演示录制**：`DemonstrationRecorder` 观察模式下每 tick 读玩家输入（前进/侧移/跳/潜行/疾跑 + 攻击/使用），连同情境记成 (s, a) 演示元组。
+- **动作映射 + 监督更新**：把连续输入离散化到 `QTable.Action`（移动+攻击→ATTACK、背向敌对→FLEE、进食→EAT、挖掘→MINE、潜行→HIDE、游走→EXPLORE），以「示范奖励」注入 Q 表；绕障方向直接计入老虎机。
+- **观察模式**：`/autopilot watch`，玩家正常玩、模组静默学习，退出时持久化到 `autopilot-learning.json`——越玩越贴近玩家打法。
 
 ---
 
@@ -84,7 +94,7 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 # 编译（Gradle 装在 D:\gradle\gradle-9.9.4，可按需调整）
 "/d/gradle/gradle-9.9.4/bin/gradle.bat" build --no-daemon
 
-# 产物：build/libs/autopilot-0.4.0.jar，放入 mods/ 即可
+# 产物：build/libs/autopilot-0.6.0.jar，放入 mods/ 即可
 ```
 
 > 注：Minecraft 26.1 起 Mojang 停止混淆，26.3 用官方类名直接编译（无需 remap/mappings）。
@@ -99,8 +109,9 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 | `/autopilot on/off/toggle` | 开关接管 |
 | `/autopilot status` | 状态 |
 | `/autopilot stop` | 停止并清空队列 |
-| `/autopilot gui` | 打开配置面板 |
+| `/autopilot watch [on/off]` | 观察模式（正常游玩，模组静默学习） |
 | `/autopilot reload` | 从磁盘重载配置 |
+| `/autopilot debug` | 输出诊断信息到聊天栏 |
 | `/autopilot goto <x> <y> <z>` | 移动 |
 | `/autopilot mine` | 挖掘准星方块 |
 | `/autopilot interact <x> <y> <z> <face>` | 右键指定面 |
@@ -109,9 +120,9 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 | `/autopilot ai on [目标]` | 开启 AI 接管（可带自然语言目标） |
 | `/autopilot ai goal/key/base/model` | AI 参数 |
 
-**键位**：`K` 打开配置面板，`F10` 紧急停止（Esc/打开任意界面也会自动交还）。
+**键位**：`F10` 紧急停止（Esc/打开任意界面也会自动交还）。
 
-**配置**：`config/autopilot.json`（含全部字段）；GUI 面板覆盖常用项。
+**配置**：`config/autopilot.json`（含全部字段，改动后 `/autopilot reload` 即时生效）；学习数据持久化于 `config/autopilot-learning.json`。
 
 ---
 
@@ -122,14 +133,14 @@ src/main/java/com/autopilot/
 ├── AutopilotConfig.java        # 全部配置字段
 ├── AutopilotMod.java           # 入口
 └── client/
-    ├── AutopilotClient.java    # 命令/键位/HUD/配置面板接线
+    ├── AutopilotClient.java    # 命令/键位接线
     ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
     ├── brain/                  # 计划层：BrainController(事件+反射+反哺)/OfflineAgent(离线FSM)/PlanStep
-    ├── learning/               # 内置学习：LearningSystem/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
+    ├── learning/               # 内置学习：LearningSystem/DemonstrationRecorder(观察学习)/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
     ├── safety/                 # 安全层：SafetyGuardrails/ProtectedBlocks
-    ├── pathfinding/            # 技能层：AsyncPathfinder/Pathfinder(JPS)/WorldView(危险判定)/SnapshotWorldView/Navigator(视线+侧向滑移)
+    ├── pathfinding/            # 技能层：AsyncPathfinder/Pathfinder(二维A*)/WorldView(高度图)/SnapshotWorldView(short[97][97])/Navigator(分段目标+沿墙状态机)
     ├── control/ action/ task/  # 技能层：控制器与任务（含新增右键任务）
-    ├── ui/                     # 工程化：ConfigScreen/HudOverlay/KeyBindings
+    ├── ui/                     # 工程化：KeyBindings(仅 F10 紧急停止)
     └── mixin/ core/ perception/ diagnostics/
 ```
 
@@ -139,11 +150,11 @@ src/main/java/com/autopilot/
 
 以下 26.3 的 API 差异已在代码中适配并实测编译通过，供后续维护参考：
 
-1. **键位**：`KeyBindingHelper` → `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper`（`keybinding` 包已更名 `keymapping`）；键位常量用 `InputConstants.KEY_K`（int），分类用 `KeyMapping.Category.MISC`。
-2. **HUD**：`HudElementRegistry`/`VanillaHudElements` 在 `...rendering.v1.hud` 子包；回调方法名 `extractRenderState(GuiGraphicsExtractor, DeltaTracker)`；`DeltaTracker` 在 `net.minecraft.client` 包。
+1. **键位**：`KeyBindingHelper` → `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper`（`keybinding` 包已更名 `keymapping`）；键位常量用 `InputConstants.KEY_F10`（int），分类用 `KeyMapping.Category.MISC`。
+2. **屏幕**：`Minecraft.screen` 字段已移除，改 `setScreenAndShow(Screen)`；检测界面打开用 Fabric `ScreenEvents.AFTER_INIT`。
 3. **背包/交互**：食物判断 `stack.has(DataComponents.FOOD)`（无 `isEdible()`）；丢弃用 `MultiPlayerGameMode.dropItem(player, whole)`；右键实体 `gm.interact(player, entity, new EntityHitResult(entity), hand)`；交换双手发 `ServerboundPlayerActionPacket(SWAP_ITEM_WITH_OFFHAND, pos, DOWN)`。
 4. **岩浆**：26.3 无 `Blocks.FLOWING_LAVA`，统一用 `Blocks.LAVA`。
-5. **当前屏幕**：`Minecraft.screen` 字段已移除，改 `setScreenAndShow(Screen)`；检测界面打开用 Fabric `ScreenEvents.AFTER_INIT`。
+5. **玩家输入**：移动读 `player.input.keyPresses`（`Input.forward()/left()/jump()/shift()/sprint()`），攻击/使用读 `mc.options.keyAttack/keyUse.isDown()`。
 
 ---
 

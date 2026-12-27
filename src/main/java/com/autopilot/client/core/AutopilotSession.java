@@ -122,6 +122,11 @@ public final class AutopilotSession {
          }
       }
 
+      // 观察模式：玩家正常玩，模组静默学习（独立于接管状态）
+      if (this.config.watchMode) {
+         this.context.learning.recordDemonstration(this.context);
+      }
+
       if (!this.enabled) {
          return;
       }

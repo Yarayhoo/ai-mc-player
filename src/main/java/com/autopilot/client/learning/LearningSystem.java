@@ -17,6 +17,7 @@ public final class LearningSystem {
     private final QTable qtable = new QTable();
     private final SpatialMemory memory = new SpatialMemory();
     private final RewardTracker reward = new RewardTracker();
+    private final DemonstrationRecorder recorder;
 
     private int tickCounter;
     private int stuckCount;
@@ -24,10 +25,37 @@ public final class LearningSystem {
     private String lastContext = "default";
     private QTable.Action lastAction;
     private double accumulatedReward;
+    private boolean watchMode;
 
     public LearningSystem(AutopilotConfig config) {
         this.config = config;
         ExperienceStore.load(this.bandit, this.qtable, this.memory);
+        this.recorder = new DemonstrationRecorder(this);
+    }
+
+    /** 观察模式开关（/autopilot watch）：玩家正常玩，模组静默学习。 */
+    public void setWatchMode(boolean on) {
+        if (this.watchMode && !on) {
+            this.save(); // 退出观察时持久化学习数据
+        }
+        this.watchMode = on;
+    }
+
+    public boolean isWatchMode() {
+        return this.watchMode;
+    }
+
+    /** 观察模式：每 tick 记录演示（独立于接管状态，玩家正常玩时静默学习）。 */
+    public void recordDemonstration(AutopilotContext ctx) {
+        if (!this.config.learningEnabled || !this.watchMode) {
+            return;
+        }
+        this.recorder.onTick(ctx);
+    }
+
+    /** 监督式注入演示动作（供 DemonstrationRecorder 调用）。 */
+    void supervise(String context, QTable.Action action, double reward) {
+        this.qtable.supervise(context, action, reward);
     }
 
     /** 每 tick：采样奖励、标记已探索、更新地形上下文、周期性持久化。 */
@@ -142,7 +170,7 @@ public final class LearningSystem {
     }
 
     /** 离散化情境特征：(血量桶, 饥饿桶, 威胁桶, 昼夜, 脚下地形)。 */
-    private String contextFor(AutopilotContext ctx) {
+    String contextFor(AutopilotContext ctx) {
         LocalPlayer p = ctx.player();
         if (p == null || ctx.level() == null) {
             return "none";
