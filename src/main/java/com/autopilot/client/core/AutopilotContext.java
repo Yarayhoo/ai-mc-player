@@ -30,6 +30,7 @@ public final class AutopilotContext {
    public final SafetyGuardrails safety;
    public final LearningSystem learning;
    public final EventBus events = new EventBus();
+   public final DebugMonitor debug = new DebugMonitor();
 
    public AutopilotContext(Minecraft minecraft, AutopilotConfig config) {
       this.minecraft = minecraft;

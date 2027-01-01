@@ -26,7 +26,7 @@ public final class ExperienceStore {
     private ExperienceStore() {
     }
 
-    public static void save(BanditModel bandit, QTable qtable, SpatialMemory memory) {
+    public static void save(BanditModel bandit, QTable qtable, SpatialMemory memory, PolicyNetwork policy) {
         try {
             Path path = path();
             Files.createDirectories(path.getParent());
@@ -34,6 +34,7 @@ public final class ExperienceStore {
             root.add("banditValues", GSON.toJsonTree(bandit.snapshot()));
             root.add("banditCounts", GSON.toJsonTree(bandit.countSnapshot()));
             root.add("qTable", GSON.toJsonTree(qtable.snapshot()));
+            root.add("policy", GSON.toJsonTree(policy.snapshot()));
             root.add("hazards", GSON.toJsonTree(memory.hazardSnapshot()));
             root.add("resources", GSON.toJsonTree(memory.resourceSnapshot()));
             Files.writeString(path, GSON.toJson(root));
@@ -42,7 +43,7 @@ public final class ExperienceStore {
         }
     }
 
-    public static void load(BanditModel bandit, QTable qtable, SpatialMemory memory) {
+    public static void load(BanditModel bandit, QTable qtable, SpatialMemory memory, PolicyNetwork policy) {
         Path path;
         try {
             path = path();
@@ -62,6 +63,10 @@ public final class ExperienceStore {
             if (root.has("qTable")) {
                 Map<String, double[]> q = GSON.fromJson(root.get("qTable"), MAP_DOUBLE);
                 qtable.restore(q);
+            }
+            if (root.has("policy")) {
+                double[][] p = GSON.fromJson(root.get("policy"), double[][].class);
+                policy.restore(p);
             }
             if (root.has("hazards")) {
                 Set<String> h = GSON.fromJson(root.get("hazards"), SET_STR);

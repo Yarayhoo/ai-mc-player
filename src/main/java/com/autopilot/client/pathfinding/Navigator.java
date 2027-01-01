@@ -33,6 +33,12 @@ public final class Navigator {
     /** 不可达上报限频。 */
     private long lastUnreachableReportAt;
 
+    /** 连续卡住 tick 计数（nextStep 无路），超过阈值重置距离场重算。 */
+    private int stuckTicks;
+
+    /** 当前寻路状态描述（供 /autopilot debug 定位问题）。 */
+    private volatile String debugInfo = "未初始化";
+
     public void reset() {
         this.field = null;
         this.request = null;
@@ -40,6 +46,12 @@ public final class Navigator {
         this.wallDir = 0;
         this.wallSteps = 0;
         this.subGoal = null;
+        this.stuckTicks = 0;
+    }
+
+    /** 寻路状态描述（供调试）。 */
+    public String debugStatus() {
+        return this.debugInfo;
     }
 
     /**
@@ -79,27 +91,41 @@ public final class Navigator {
             int cx = (int) Math.floor(pos.x);
             int cz = (int) Math.floor(pos.z);
             if (this.field.isReachable(cx, cz)) {
-                if (this.field.distance(cx, cz) == 0) {
-                    // 已在目标附近：交还任务层判断到达
+                int dist = this.field.distance(cx, cz);
+                if (dist == 0) {
+                    this.debugInfo = "已到达目标附近(dist=0)";
                     this.field = null;
                     return fallbackTarget;
                 }
                 BlockPos step = this.field.nextStep(cx, cz, (int) Math.floor(pos.y));
                 if (step != null) {
+                    this.stuckTicks = 0;
+                    this.debugInfo = "沿距离场下降 dist=" + dist + " → (" + step.getX() + "," + step.getY() + "," + step.getZ() + ")";
                     return new Vec3(step.getX() + 0.5, step.getY() + 0.5, step.getZ() + 0.5);
                 }
-                // 无更近邻居（卡住）→ 沿墙降级
-                return greedyMove(ctx, pos, fallbackTarget);
+                // 卡住：nextStep 无更近邻居 → 重置重算 + 沿墙，返回非 null 交给 StuckRecovery
+                this.stuckTicks++;
+                this.debugInfo = "卡住：nextStep 无路(dist=" + dist + ", 连续 " + this.stuckTicks + " tick)";
+                if (this.stuckTicks > ctx.config.repathInterval) {
+                    this.field = null;
+                    this.stuckTicks = 0;
+                    this.debugInfo = "卡住超时，重置距离场重算";
+                }
+                Vec3 g = greedyMove(ctx, pos, fallbackTarget);
+                return g != null ? g : fallbackTarget;
             }
             // 不可达降级：全场最近可达点 + 明确上报
             BlockPos best = this.field.bestReachable();
             reportUnreachable(ctx, best);
+            this.debugInfo = "当前位置不可达，降级到最近可达点 " + (best != null ? best.toShortString() : "(无)");
             Vec3 toward = best != null
                     ? new Vec3(best.getX() + 0.5, best.getY() + 0.5, best.getZ() + 0.5)
                     : fallbackTarget;
-            return greedyMove(ctx, pos, toward != null ? toward : fallbackTarget);
+            Vec3 g = greedyMove(ctx, pos, toward != null ? toward : fallbackTarget);
+            return g != null ? g : (toward != null ? toward : fallbackTarget);
         }
 
+        this.debugInfo = this.request != null ? "距离场计算中..." : "距离场未就绪";
         return greedyMove(ctx, pos, fallbackTarget);
     }
 

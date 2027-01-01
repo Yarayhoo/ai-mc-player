@@ -30,6 +30,12 @@ import java.util.stream.Stream;
 public final class AiClient {
     private static final Gson GSON = new Gson();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15L)).build();
+    private final TokenUsage tokenUsage = new TokenUsage();
+
+    /** token 消耗统计（供游戏内展示）。 */
+    public TokenUsage tokenUsage() {
+        return this.tokenUsage;
+    }
 
     /** 优先流式，端点不支持时回退非流式。 */
     public AiResult chat(AutopilotConfig cfg, List<Map<String, Object>> messages)
@@ -78,6 +84,7 @@ public final class AiClient {
                 }
                 try {
                     JsonObject obj = JsonParser.parseString(data).getAsJsonObject();
+                    extractUsage(obj); // 最后一个 chunk 可能只有 usage 字段
                     JsonArray choices = obj.getAsJsonArray("choices");
                     if (choices == null || choices.isEmpty()) {
                         continue;
@@ -105,6 +112,9 @@ public final class AiClient {
         body.put("temperature", Double.valueOf(cfg.aiTemperature));
         body.put("max_tokens", Integer.valueOf(cfg.aiMaxTokens));
         body.put("stream", Boolean.valueOf(stream));
+        if (stream) {
+            body.put("stream_options", java.util.Map.of("include_usage", true));
+        }
         String json = GSON.toJson(body);
         Builder rb = HttpRequest.newBuilder(URI.create(endpoint))
                 .timeout(Duration.ofMillis((long) cfg.aiHttpTimeoutMillis))
@@ -117,8 +127,9 @@ public final class AiClient {
         return rb.build();
     }
 
-    private static AiResult parse(String body) {
+    private AiResult parse(String body) {
         JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+        extractUsage(root);
         JsonArray choices = root.getAsJsonArray("choices");
         if (choices != null && !choices.isEmpty()) {
             JsonObject message = choices.get(0).getAsJsonObject().getAsJsonObject("message");
@@ -129,6 +140,19 @@ public final class AiClient {
             return new AiResult(content, List.of());
         }
         throw new IllegalStateException("AI 响应缺少 choices：" + abbreviate(body, 300));
+    }
+
+    /** 从响应 JSON 提取 usage 字段并累计 token 消耗。 */
+    private void extractUsage(JsonObject root) {
+        if (!root.has("usage") || root.get("usage").isJsonNull()) {
+            return;
+        }
+        JsonObject usage = root.getAsJsonObject("usage");
+        long prompt = usage.has("prompt_tokens") && !usage.get("prompt_tokens").isJsonNull()
+                ? usage.get("prompt_tokens").getAsLong() : 0L;
+        long completion = usage.has("completion_tokens") && !usage.get("completion_tokens").isJsonNull()
+                ? usage.get("completion_tokens").getAsLong() : 0L;
+        this.tokenUsage.add(prompt, completion);
     }
 
     static String resolveApiKey(AutopilotConfig cfg) {

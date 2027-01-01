@@ -86,7 +86,8 @@ public final class FlowField {
                 if (dist[n] != -1) {
                     continue;
                 }
-                if (world.reachable(x, z, nx, nz)) {
+                // 反向 BFS：dist[n] 表示「从 n 走到目标」的步数，故判断「从 next 走向 cur」的可跨越性
+                if (world.reachable(nx, nz, x, z)) {
                     dist[n] = d;
                     queue.add(n);
                 }
@@ -126,6 +127,16 @@ public final class FlowField {
         if (cur < 0) {
             return null;
         }
+        // 第一遍：严格沿距离下降（d < cur）
+        BlockPos r = scan(x, z, currentY, cur, true);
+        if (r != null) {
+            return r;
+        }
+        // 第二遍：同层绕路（d == cur），防御「严格下降无路」导致的卡死
+        return scan(x, z, currentY, cur, false);
+    }
+
+    private BlockPos scan(int x, int z, int currentY, int cur, boolean strict) {
         int bestX = 0;
         int bestZ = 0;
         int bestD = Integer.MAX_VALUE;
@@ -137,8 +148,14 @@ public final class FlowField {
                 continue;
             }
             int d = this.dist[idx(nx, nz, this.cx, this.cz, this.radius, this.size)];
-            if (d < 0 || d >= cur) {
-                continue; // 只朝距离下降方向走
+            if (d < 0) {
+                continue;
+            }
+            if (strict && d >= cur) {
+                continue; // 严格下降：只 d < cur
+            }
+            if (!strict && d != cur) {
+                continue; // 同层绕路：只 d == cur
             }
             if (!this.world.reachable(x, z, nx, nz)) {
                 continue;

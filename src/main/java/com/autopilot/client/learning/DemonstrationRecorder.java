@@ -44,19 +44,19 @@ public final class DemonstrationRecorder {
 
         QTable.Action action = mapAction(ctx, p, in, attack, use);
         if (action == null) {
-            flush(); // 静止：结束上一段演示
+            flush(ctx); // 静止：结束上一段演示
             return;
         }
 
         String context = this.learning.contextFor(ctx);
 
         if (action != this.lastAction || !context.equals(this.lastContext)) {
-            flush(); // 动作切换：注入上一段
+            flush(ctx); // 动作切换：注入上一段
             this.lastAction = action;
             this.lastContext = context;
             this.sameActionTicks = 1;
         } else if (++this.sameActionTicks >= FLUSH_TICKS) {
-            inject(this.lastContext, this.lastAction, this.sameActionTicks);
+            inject(ctx, this.lastContext, this.lastAction, this.sameActionTicks);
             this.sameActionTicks = 1;
         }
 
@@ -68,18 +68,19 @@ public final class DemonstrationRecorder {
         }
     }
 
-    private void flush() {
+    private void flush(AutopilotContext ctx) {
         if (this.lastAction != null) {
-            inject(this.lastContext, this.lastAction, this.sameActionTicks);
+            inject(ctx, this.lastContext, this.lastAction, this.sameActionTicks);
         }
         this.lastAction = null;
         this.lastContext = null;
         this.sameActionTicks = 0;
     }
 
-    private void inject(String context, QTable.Action action, int ticks) {
+    private void inject(AutopilotContext ctx, String context, QTable.Action action, int ticks) {
         double reward = Math.min(1.0, 0.2 + ticks * 0.01);
         this.learning.supervise(context, action, reward);
+        this.learning.supervisePolicy(ctx, action, reward);
     }
 
     /** 把连续输入离散化到 QTable.Action 空间：移动+攻击→ATTACK、背向敌对→FLEE、进食→EAT、挖掘→MINE、潜行→HIDE、游走→EXPLORE。 */

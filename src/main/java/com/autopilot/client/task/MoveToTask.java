@@ -52,6 +52,7 @@ public final class MoveToTask implements Task {
 
         BlockPos goal = BlockPos.containing(this.target.x, this.target.y, this.target.z);
         Vec3 moveTarget = this.nav.tick(ctx, pos, goal, this.target);
+        ctx.debug.navigator = this.nav.debugStatus();
         if (moveTarget == null) {
             ctx.movement.reset();
             return TaskResult.RUNNING; // 异步寻路尚未完成

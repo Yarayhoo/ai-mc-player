@@ -158,6 +158,8 @@ public final class AutopilotSession {
       // 技能层：执行当前任务
       Task task = this.queue.advance();
       String taskDesc = task != null ? task.describe() : "(无任务)";
+      this.context.debug.taskStatus = taskDesc
+         + (task != null && task == this.watchedTask ? "（已执行 " + this.taskTicks / 20 + " 秒）" : "");
       TaskResult result;
       if (task != null && (result = task.tick(this.context)) != TaskResult.RUNNING) {
          AutopilotMod.LOGGER.info("[AutoPilot] 任务结束（{}）：{}", result, task.describe());

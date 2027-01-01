@@ -72,7 +72,7 @@ public final class AutopilotClient implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 ClientCommands.literal("autopilot")
                         .executes(ctx -> {
-                            feedback(ctx.getSource(), "用法: /autopilot <on|off|toggle|status|stop|reload|mine|goto|interact|useEntity|watch|debug> 或 /autopilot ai <...>");
+                            feedback(ctx.getSource(), "用法: /autopilot <on|off|toggle|status|stop|reload|mine|goto|interact|useEntity|watch|debug|tokens> 或 /autopilot ai <...>");
                             return 1;
                         })
                         .then(ClientCommands.literal("on").executes(ctx -> {
@@ -174,7 +174,11 @@ public final class AutopilotClient implements ClientModInitializer {
                             return 1;
                         }))
                         .then(ClientCommands.literal("debug").executes(ctx -> {
-                            ctx.getSource().sendFeedback(Component.literal(session.debugReport(ctx.getSource().getPlayer())));
+                            ctx.getSource().sendFeedback(Component.literal("[AutoPilot 诊断]\n" + session.context().debug.report()));
+                            return 1;
+                        }))
+                        .then(ClientCommands.literal("tokens").executes(ctx -> {
+                            feedback(ctx.getSource(), "Token 消耗：" + session.ai().tokenUsage().summary());
                             return 1;
                         }))
                         .then(aiCommands())

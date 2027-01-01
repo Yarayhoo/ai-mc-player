@@ -7,7 +7,7 @@
 
 一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。**不联网也能玩**——内置的 `OfflineAgent`（FSM + 目标栈）和增量学习系统（多臂老虎机 + Q 表 + 空间记忆）让模组在无 LLM 时同样能采集、建造、生存。
 
-> 版本：`0.6.1`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图 + 观察学习 → 0.6.1 距离场导航 + Token 削减）
+> 版本：`0.6.2`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图 + 观察学习 → 0.6.1 距离场导航 + Token 削减 → 0.6.2 寻路修复 + 策略网络 + token 监测）
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
 
 ---
@@ -15,7 +15,7 @@
 ## 快速开始（下载即用）
 
 1. **环境**：安装 Minecraft **26.3** + Fabric Loader **0.20.1** + [Fabric API](https://modrinth.com/mod/fabric-api) `0.170.0+26.3`（Java 25 运行环境）。
-2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.1.jar`，放入游戏目录 `mods/` 文件夹。
+2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.2.jar`，放入游戏目录 `mods/` 文件夹。
 3. **使用**：进入游戏（单人世界）后输入 `/autopilot` 查看全部命令；`/autopilot ai on 挖点木头` 即可让 AI 接管。
 4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），通过 `config/autopilot.json` 或 `/autopilot` 命令配置；不接 LLM 也能用内置离线智能体。
 
@@ -89,6 +89,16 @@
 - **历史瘦身**：assistant 消息只存计划摘要，不堆完整观测 JSON。
 - **彻底事件化**：删除 6 秒空闲兜底，LLM 只在目标变更/计划耗尽/濒死三件事上被调。
 
+### 🐛 寻路修复 + 调试（v0.6.2）
+- **修复 BFS 方向**：距离场反向 BFS 的 `reachable` 参数方向写反（跳上 1 格 vs 走下 3 格不对称），导致距离场系统性算错、玩家走到死胡同后静默不动——已修正。
+- **同层绕路防御**：`nextStep` 在「严格下降无路」时允许同层绕路，杜绝卡死。
+- **卡住不再静默**：`Navigator` 卡住时返回目标点交给 StuckRecovery 接管，并超时重置距离场重算。
+- **错误定位**：`DebugMonitor` 汇聚寻路/AI/token/任务四路状态，`/autopilot debug` 输出「到底哪里出错」，AI API 错误（HTTP/解析失败）也透传到诊断栏。
+
+### 🧠 策略网络 + token 监测（v0.6.2）
+- **小型策略网络**：`PolicyNetwork`（两层 MLP，几百参数，无 GPU）读连续情境特征（血量/饥饿/威胁/昼夜/手持/脚下危险）输出各动作 Q 值，用示范 + 奖励在线训练，推理毫秒级、零 token。
+- **token 监测**：`AiClient` 从响应 `usage` 字段累计 prompt/completion/total tokens，`/autopilot tokens` 在游戏内查看消耗。
+
 ---
 
 ## 二、构建
@@ -106,7 +116,7 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 # 编译（Gradle 装在 D:\gradle\gradle-9.9.4，可按需调整）
 "/d/gradle/gradle-9.9.4/bin/gradle.bat" build --no-daemon
 
-# 产物：build/libs/autopilot-0.6.1.jar，放入 mods/ 即可
+# 产物：build/libs/autopilot-0.6.2.jar，放入 mods/ 即可
 ```
 
 > 注：Minecraft 26.1 起 Mojang 停止混淆，26.3 用官方类名直接编译（无需 remap/mappings）。
@@ -123,7 +133,8 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 | `/autopilot stop` | 停止并清空队列 |
 | `/autopilot watch [on/off]` | 观察模式（正常游玩，模组静默学习） |
 | `/autopilot reload` | 从磁盘重载配置 |
-| `/autopilot debug` | 输出诊断信息到聊天栏 |
+| `/autopilot debug` | 输出诊断信息到聊天栏（寻路/AI/token/任务） |
+| `/autopilot tokens` | 查看 token 消耗 |
 | `/autopilot goto <x> <y> <z>` | 移动 |
 | `/autopilot mine` | 挖掘准星方块 |
 | `/autopilot interact <x> <y> <z> <face>` | 右键指定面 |
@@ -146,14 +157,14 @@ src/main/java/com/autopilot/
 ├── AutopilotMod.java           # 入口
 └── client/
     ├── AutopilotClient.java    # 命令/键位接线
-    ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/PlanParser(计划JSON)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
+    ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/PlanParser(计划JSON)/TokenUsage(token监测)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
     ├── brain/                  # 计划层：BrainController(事件+反射+反哺)/OfflineAgent(离线FSM)/PlanStep
-    ├── learning/               # 内置学习：LearningSystem/DemonstrationRecorder(观察学习)/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
+    ├── learning/               # 内置学习：LearningSystem/PolicyNetwork(MLP策略网络)/DemonstrationRecorder(观察学习)/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
     ├── safety/                 # 安全层：SafetyGuardrails/ProtectedBlocks
     ├── pathfinding/            # 技能层：AsyncPathfinder/FlowField(距离场)/WorldView(多层高度图)/SnapshotWorldView/Navigator(分段目标+沿墙状态机)
     ├── control/ action/ task/  # 技能层：控制器与任务（含新增右键任务）
     ├── ui/                     # 工程化：KeyBindings(仅 F10 紧急停止)
-    └── mixin/ core/ perception/ diagnostics/
+    └── mixin/ core(DebugMonitor)/ perception/ diagnostics/
 ```
 
 ---

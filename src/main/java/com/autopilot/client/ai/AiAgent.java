@@ -95,6 +95,11 @@ public final class AiAgent {
         return this.lastError;
     }
 
+    /** token 消耗统计（供游戏内 /autopilot tokens 查看）。 */
+    public TokenUsage tokenUsage() {
+        return this.client.tokenUsage();
+    }
+
     public TaskQueue queue() {
         return this.session.queue();
     }
@@ -251,11 +256,17 @@ public final class AiAgent {
                 this.backoff.recordSuccess();
                 this.consecutiveErrors = 0;
                 this.lastError = null;
+                this.ctx.debug.aiStatus = "正常（模型=" + this.config.aiModel
+                        + (this.fallbackModelActive ? "，已切备选" : "") + "）";
+                this.ctx.debug.tokenStatus = this.client.tokenUsage().summary();
                 this.readyResult.set(result);
                 this.state = State.READY;
             } catch (Exception e) {
                 this.consecutiveErrors++;
                 this.lastError = e.getMessage();
+                this.ctx.debug.aiStatus = "连续失败 " + this.consecutiveErrors + " 次：" + e.getMessage()
+                        + (this.backoff.shouldWait() ? "（指数退避中）" : "");
+                this.ctx.debug.tokenStatus = this.client.tokenUsage().summary();
                 AutopilotMod.LOGGER.error("[AutoPilot] AI 请求失败（第 {} 次）：{}", this.consecutiveErrors, e.getMessage());
                 this.backoff.recordFailure(this.config.aiBackoffBaseMillis, this.config.aiBackoffMultiplier, this.config.aiBackoffMaxMillis);
 
