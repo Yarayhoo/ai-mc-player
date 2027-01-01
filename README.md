@@ -7,7 +7,7 @@
 
 一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。**不联网也能玩**——内置的 `OfflineAgent`（FSM + 目标栈）和增量学习系统（多臂老虎机 + Q 表 + 空间记忆）让模组在无 LLM 时同样能采集、建造、生存。
 
-> 版本：`0.6.0`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图寻路重写 + 观察学习 + 精简 UI）
+> 版本：`0.6.1`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图 + 观察学习 → 0.6.1 距离场导航 + Token 削减）
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
 
 ---
@@ -15,7 +15,7 @@
 ## 快速开始（下载即用）
 
 1. **环境**：安装 Minecraft **26.3** + Fabric Loader **0.20.1** + [Fabric API](https://modrinth.com/mod/fabric-api) `0.170.0+26.3`（Java 25 运行环境）。
-2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.0.jar`，放入游戏目录 `mods/` 文件夹。
+2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.1.jar`，放入游戏目录 `mods/` 文件夹。
 3. **使用**：进入游戏（单人世界）后输入 `/autopilot` 查看全部命令；`/autopilot ai on 挖点木头` 即可让 AI 接管。
 4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），通过 `config/autopilot.json` 或 `/autopilot` 命令配置；不接 LLM 也能用内置离线智能体。
 
@@ -24,9 +24,9 @@
 ## 一、本次重构解决了什么
 
 ### 🔴 架构层
-- **寻路移出主线程**：`AsyncPathfinder` 在主线程捕获世界快照（`SnapshotWorldView`），后台单线程执行 A*，带**时间预算**（默认 250ms），**超时返回次优部分路径**，不再阻塞渲染线程掉帧。
-- **跳点压缩**：`Pathfinder` 支持 4 方向 JPS 式「走廊压缩 + 强制邻居」检测（`pathJumpPoint` 可开关），显著减少展开节点。
-- **贪心降级**：客户端 `ClientLevel` 只有已加载区块，跨区块无法全局规划时退化为「朝目标方向走 + 到达后局部重寻路」。
+- **距离场导航**：`FlowField` 从目标反向 BFS 给全场每个可走格算「到目标距离」，路径沿距离下降走，天然绕障；目标不可达自动降级到最近可达点。
+- **异步计算**：`AsyncPathfinder` 在主线程捕获多层高度图快照，后台单线程算距离场（带时间预算），不阻塞渲染线程掉帧。
+- **贪心降级**：距离场未就绪/卡住时退化为「朝目标走 + 障碍侧向滑移」。
 - **三层大脑**：目标层（`AiAgent` 定大目标）→ 计划层（`BrainController` 事件检测 + 规则反射 + 步骤排序）→ 技能层（`Task`/控制器）。LLM 只在关键节点介入。
 
 ### 🟠 AI 工程层
@@ -34,7 +34,7 @@
 - **结构化 JSON 观测**：`ObservationBuilder` 输出 JSON 而非纯文本，省 token。
 - **摘要式长记忆**：`MemorySummarizer` 把历史压缩成「已做过什么 / 资源在哪」。
 - **ReAct 反思**：无动作的「思考」结果触发有界续推（`aiReActMaxTurns`）。
-- **SSE 流式**：`AiClient` 支持流式（含 tool_call 分片重组），失败回退非流式。
+- **SSE 流式**：`AiClient` 支持流式，失败回退非流式（v0.6.1 起去掉 function-calling，直接输出计划 JSON）。
 - **指数退避 + 降级**：连续失败不再「5 次直接关闭」，而是指数退避 + 切换备选模型 + 本地规则反射兜底。
 
 ### 🟡 安全层
@@ -77,6 +77,18 @@
 - **动作映射 + 监督更新**：把连续输入离散化到 `QTable.Action`（移动+攻击→ATTACK、背向敌对→FLEE、进食→EAT、挖掘→MINE、潜行→HIDE、游走→EXPLORE），以「示范奖励」注入 Q 表；绕障方向直接计入老虎机。
 - **观察模式**：`/autopilot watch`，玩家正常玩、模组静默学习，退出时持久化到 `autopilot-learning.json`——越玩越贴近玩家打法。
 
+### 🧭 距离场导航（v0.6.1，替代 A*）
+- **多层高度图**：每列存最多 4 层可站面（脚部 y），洞穴/桥/树冠下/多层建筑不再被压平；扫描窗口上下放宽。
+- **全场距离场**：从目标反向 BFS 给每个可走格算「到目标距离」，路径沿距离下降走，天然绕开障碍，不再两点一线。
+- **不可达自动降级**：目标不可达时自动走向全场最近可达点并明确上报「不可达 + 最近点在哪」。
+- **步差放宽**：跳上 1 格 + 走下带坠落惩罚（最多下 3 格），不再被 2 格小台阶卡死。
+
+### 💰 Token 削减（v0.6.1）
+- **去 function-calling**：17 个工具 schema 不再随请求下发（省约 2000 token/次），LLM 直接输出结构化计划 JSON，由 `PlanParser` 解析。
+- **观测摘要化**：`nearbyBlocks` 全量 dump 改为「脚下地形 + 最近 3~5 个 POI 分类标签」，详细地形留在本地。
+- **历史瘦身**：assistant 消息只存计划摘要，不堆完整观测 JSON。
+- **彻底事件化**：删除 6 秒空闲兜底，LLM 只在目标变更/计划耗尽/濒死三件事上被调。
+
 ---
 
 ## 二、构建
@@ -94,7 +106,7 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 # 编译（Gradle 装在 D:\gradle\gradle-9.9.4，可按需调整）
 "/d/gradle/gradle-9.9.4/bin/gradle.bat" build --no-daemon
 
-# 产物：build/libs/autopilot-0.6.0.jar，放入 mods/ 即可
+# 产物：build/libs/autopilot-0.6.1.jar，放入 mods/ 即可
 ```
 
 > 注：Minecraft 26.1 起 Mojang 停止混淆，26.3 用官方类名直接编译（无需 remap/mappings）。
@@ -134,11 +146,11 @@ src/main/java/com/autopilot/
 ├── AutopilotMod.java           # 入口
 └── client/
     ├── AutopilotClient.java    # 命令/键位接线
-    ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
+    ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/PlanParser(计划JSON)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
     ├── brain/                  # 计划层：BrainController(事件+反射+反哺)/OfflineAgent(离线FSM)/PlanStep
     ├── learning/               # 内置学习：LearningSystem/DemonstrationRecorder(观察学习)/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
     ├── safety/                 # 安全层：SafetyGuardrails/ProtectedBlocks
-    ├── pathfinding/            # 技能层：AsyncPathfinder/Pathfinder(二维A*)/WorldView(高度图)/SnapshotWorldView(short[97][97])/Navigator(分段目标+沿墙状态机)
+    ├── pathfinding/            # 技能层：AsyncPathfinder/FlowField(距离场)/WorldView(多层高度图)/SnapshotWorldView/Navigator(分段目标+沿墙状态机)
     ├── control/ action/ task/  # 技能层：控制器与任务（含新增右键任务）
     ├── ui/                     # 工程化：KeyBindings(仅 F10 紧急停止)
     └── mixin/ core/ perception/ diagnostics/

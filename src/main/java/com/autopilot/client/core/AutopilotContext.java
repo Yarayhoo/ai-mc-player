@@ -31,9 +31,6 @@ public final class AutopilotContext {
    public final LearningSystem learning;
    public final EventBus events = new EventBus();
 
-   /** 调试用：最近一次寻路路径（供 HUD 小地图显示）。 */
-   public volatile java.util.List<net.minecraft.world.phys.Vec3> debugPath;
-
    public AutopilotContext(Minecraft minecraft, AutopilotConfig config) {
       this.minecraft = minecraft;
       this.config = config;

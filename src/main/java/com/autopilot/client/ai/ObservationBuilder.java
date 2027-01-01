@@ -20,18 +20,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 结构化观测：把游戏状态组织为 JSON（而非纯文本），省 token、便于校验与摘要。
- * 关键数值四舍五入到 0.1，减少冗余。
+ * 结构化观测（JSON），v0.6.1 起改为「摘要」而非「dump」：详细地形完全留在本地
+ * （距离场 / 策略网络直接读，不经过 LLM），只把「脚下地形 + 最近 POI 分类标签」喂给 LLM，大幅省 token。
  */
 public final class ObservationBuilder {
     private static final Gson GSON = new Gson();
 
-    /** 结构化观测（JSON 字符串）。 */
     public String build(AutopilotContext ctx) {
         return GSON.toJson(buildMap(ctx));
     }
 
-    /** 结构化观测（Map，供 JSON 或内存使用）。 */
     public Map<String, Object> buildMap(AutopilotContext ctx) {
         LocalPlayer p = ctx.player();
         ClientLevel lvl = ctx.level();
@@ -48,58 +46,70 @@ public final class ObservationBuilder {
         player.put("z", round(pos.z));
         player.put("dimension", String.valueOf(lvl.dimension()));
         player.put("health", round((double) p.getHealth()));
-        player.put("maxHealth", round((double) p.getMaxHealth()));
         player.put("food", p.getFoodData().getFoodLevel());
         player.put("yaw", round((double) p.getYRot()));
-        player.put("pitch", round((double) p.getXRot()));
         ItemStack held = p.getMainHandItem();
         player.put("held", held.isEmpty() ? "空" : itemName(held));
 
         Inventory inv = p.getInventory();
         NonNullList<ItemStack> items = inv.getNonEquipmentItems();
-        int selected = inv.getSelectedSlot();
         List<String> hotbar = new ArrayList<>();
         for (int i = 0; i < 9 && i < items.size(); i++) {
             ItemStack st = items.get(i);
             hotbar.add(st.isEmpty() ? "空" : itemName(st));
         }
         player.put("hotbar", hotbar);
-        player.put("selectedSlot", selected);
         root.put("player", player);
 
-        root.put("nearbyBlocks", nearbyBlocks(lvl, pos, ctx.config.aiObservationRadius, 24));
-        root.put("nearbyEntities", nearbyEntities(lvl, pos, 12.0, 12));
+        // 摘要式地形：脚下 + 前方地形分类（不再全量 dump 方块名）
+        root.put("ground", groundSummary(lvl, p, pos));
+        root.put("pois", nearbyPois(lvl, pos, ctx.config.aiObservationRadius, 5));
+        root.put("nearbyEntities", nearbyEntities(lvl, pos, 12.0, 6));
 
         long gameTime = lvl.getLevelData().getGameTime();
         long dayTicks = Math.floorMod(gameTime, 24000L);
         LinkedHashMap<String, Object> time = new LinkedHashMap<>();
-        time.put("gameTime", gameTime);
         time.put("isNight", dayTicks >= 13000L);
         root.put("time", time);
 
         return root;
     }
 
-    private List<Map<String, Object>> nearbyBlocks(ClientLevel lvl, Vec3 playerPos, int radius, int cap) {
-        BlockPos center = BlockPos.containing(playerPos.x, playerPos.y, playerPos.z);
-        BlockPos min = center.offset(-radius, -radius, -radius);
-        BlockPos max = center.offset(radius, radius, radius);
-        List<Map<String, Object>> entries = new ArrayList<>();
+    /** 脚下 + 前方（玩家朝向）地形分类标签。 */
+    private String groundSummary(ClientLevel lvl, LocalPlayer p, Vec3 pos) {
+        BlockPos feet = BlockPos.containing(pos.x, pos.y, pos.z);
+        String below = classify(lvl.getBlockState(feet.below()));
+        Vec3 look = p.getLookAngle();
+        BlockPos ahead = feet.offset((int) Math.round(look.x), 0, (int) Math.round(look.z));
+        String front = classify(lvl.getBlockState(ahead.below()));
+        return "脚下=" + below + " 前方=" + front;
+    }
 
-        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
-            BlockState state = lvl.getBlockState(pos);
-            if (!state.isAir()) {
+    /** 最近 POI 分类标签（树/矿/水/岩浆），同类型只保留最近一个。 */
+    private List<Map<String, Object>> nearbyPois(ClientLevel lvl, Vec3 pos, int radius, int cap) {
+        BlockPos center = BlockPos.containing(pos.x, pos.y, pos.z);
+        Map<String, Map<String, Object>> best = new LinkedHashMap<>();
+        for (BlockPos bp : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
+            String type = poiType(lvl.getBlockState(bp));
+            if (type == null) {
+                continue;
+            }
+            double dist = Math.sqrt(bp.distSqr(center));
+            if (dist > radius) {
+                continue;
+            }
+            Map<String, Object> prev = best.get(type);
+            if (prev == null || (double) prev.get("dist") > dist) {
                 LinkedHashMap<String, Object> e = new LinkedHashMap<>();
-                e.put("x", pos.getX());
-                e.put("y", pos.getY());
-                e.put("z", pos.getZ());
-                e.put("name", state.getBlock().getName().getString());
-                e.put("dist", round(Math.sqrt(pos.distSqr(center))));
-                entries.add(e);
+                e.put("type", type);
+                e.put("dist", round(dist));
+                e.put("dir", direction(center, bp));
+                best.put(type, e);
             }
         }
-        entries.sort(Comparator.comparingDouble(e -> (double) e.get("dist")));
-        return entries.size() <= cap ? entries : entries.subList(0, cap);
+        List<Map<String, Object>> list = new ArrayList<>(best.values());
+        list.sort(Comparator.comparingDouble(e -> (double) e.get("dist")));
+        return list.size() <= cap ? list : list.subList(0, cap);
     }
 
     private List<Map<String, Object>> nearbyEntities(ClientLevel lvl, Vec3 playerPos, double radius, int cap) {
@@ -123,6 +133,64 @@ public final class ObservationBuilder {
         }
         entries.sort(Comparator.comparingDouble(e -> (double) e.get("dist")));
         return entries.size() <= cap ? entries : entries.subList(0, cap);
+    }
+
+    /** 地形分类（只输出有意义的标签，其余返回 null 以省 token）。 */
+    private static String classify(BlockState s) {
+        String n = s.getBlock().getName().getString().toLowerCase();
+        if (n.contains("lava")) {
+            return "lava";
+        }
+        if (n.contains("water")) {
+            return "water";
+        }
+        if (n.contains("log") || n.contains("_wood")) {
+            return "tree";
+        }
+        if (n.contains("leaves")) {
+            return "leaves";
+        }
+        if (n.contains("ore") || n.contains("coal")) {
+            return "ore";
+        }
+        if (n.contains("sand")) {
+            return "sand";
+        }
+        if (n.contains("grass") || n.contains("dirt") || n.contains("mycelium")) {
+            return "ground";
+        }
+        if (n.contains("stone") || n.contains("cobblestone") || n.contains("deepslate")) {
+            return "stone";
+        }
+        if (n.contains("snow") || n.contains("ice")) {
+            return "snow";
+        }
+        return null;
+    }
+
+    private static String poiType(BlockState s) {
+        String n = s.getBlock().getName().getString().toLowerCase();
+        if (n.contains("lava")) {
+            return "lava";
+        }
+        if (n.contains("water")) {
+            return "water";
+        }
+        if (n.contains("log") || n.contains("_wood")) {
+            return "tree";
+        }
+        if (n.contains("ore") || n.contains("coal")) {
+            return "ore";
+        }
+        return null;
+    }
+
+    private static String direction(BlockPos from, BlockPos to) {
+        int dx = to.getX() - from.getX();
+        int dz = to.getZ() - from.getZ();
+        String ew = dx > 0 ? "E" : dx < 0 ? "W" : "";
+        String ns = dz > 0 ? "S" : dz < 0 ? "N" : "";
+        return ns + ew;
     }
 
     private static String itemName(ItemStack stack) {

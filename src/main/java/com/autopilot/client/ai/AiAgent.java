@@ -165,49 +165,44 @@ public final class AiAgent {
             return;
         }
 
-        long intervalTicks = this.config.aiEventDriven
-                ? Math.max(1, this.config.aiIdleMinIntervalTicks)
-                : Math.max(1, this.config.aiDecisionIntervalTicks);
-        boolean due = System.currentTimeMillis() - this.lastDecisionAt >= intervalTicks * 50L;
-        if (llmNeeded || due) {
+        // 彻底事件化：LLM 仅在关键事件（目标变更/计划耗尽/濒死/敌对/入夜/卡住）时被调用，删除空闲兜底
+        if (llmNeeded) {
             this.requestDecision();
         }
     }
 
     private void handleResult(AiResult result) {
-        List<String> errors = this.validator.validate(result.actions(), this.ctx);
+        // 计划 JSON 解析（替代 function-calling 的 tool_calls）
+        List<AiAction> actions = PlanParser.parse(result.content());
+        List<String> errors = this.validator.validate(actions, this.ctx);
         if (!errors.isEmpty()) {
             this.consecutiveParamErrors++;
-            AutopilotMod.LOGGER.warn("[AutoPilot] 动作参数非法（第 {} 次）：{}", this.consecutiveParamErrors, errors);
+            AutopilotMod.LOGGER.warn("[AutoPilot] 计划参数非法（第 {} 次）：{}", this.consecutiveParamErrors, errors);
             if (this.consecutiveParamErrors <= this.config.aiMaxRetries) {
                 this.appendRetryFeedback(errors);
                 this.requestDecision();
             } else {
                 this.consecutiveParamErrors = 0;
                 this.lastError = "参数非法：" + String.join("; ", errors);
-                this.appendAssistant(result);
+                this.appendAssistant(actions);
             }
             return;
         }
 
         this.consecutiveParamErrors = 0;
-        this.appendAssistant(result);
-        this.recordMemory(result);
-        this.executor.execute(result.actions());
+        this.appendAssistant(actions);
+        this.recordMemory(actions);
+        this.executor.execute(actions);
 
         // ReAct：有文本但无动作 → 触发有界续推
-        if (this.config.aiReAct
-                && (result.actions() == null || result.actions().isEmpty())
+        if (this.config.aiReAct && actions.isEmpty()
                 && result.content() != null && !result.content().isBlank()) {
             this.reflectTurnsRemaining = this.config.aiReActMaxTurns;
         }
     }
 
-    private void recordMemory(AiResult result) {
-        if (result.actions() == null) {
-            return;
-        }
-        for (AiAction a : result.actions()) {
+    private void recordMemory(List<AiAction> actions) {
+        for (AiAction a : actions) {
             switch (a.name()) {
                 case "mineBlock" -> this.memory.record("挖掘过方块 (" + a.int_("x", 0) + "," + a.int_("y", 0) + "," + a.int_("z", 0) + ")");
                 case "placeBlock" -> this.memory.record("在 (" + a.int_("x", 0) + "," + a.int_("y", 0) + "," + a.int_("z", 0) + ") 放置了方块");
@@ -231,7 +226,10 @@ public final class AiAgent {
         if (this.config.llmInjectExperience) {
             content += "\n\n[经验摘要（避免重复犯错）]\n" + this.ctx.learning.experienceSummary();
         }
-        content += "\n\n请根据观测、记忆与经验决定下一步行动（调用一个或多个函数）。";
+        content += "\n\n请输出下一步计划，严格按 JSON 格式：{\"steps\":[{\"action\":\"动作名\", ...参数}]}。"
+                + "可用动作：moveTo(x,y,z)、mineBlock(x,y,z)、placeBlock(x,y,z)、useItemOn(x,y,z)、interactBlock(x,y,z,face,crouch)、"
+                + "useItemOnEntity(target,radius)、attackNearest、wait(ticks)、jump(ticks)、holdUse(ticks)、dropItem(slot)、"
+                + "sneak(sneak)、selectSlot(slot)、useItem、swapHands、setGoal(goal)、stop。坐标须在观测可见范围内。";
 
         LinkedHashMap<String, Object> userMsg = new LinkedHashMap<>();
         userMsg.put("role", "user");
@@ -246,11 +244,10 @@ public final class AiAgent {
 
         this.state = State.IN_FLIGHT;
         this.lastDecisionAt = System.currentTimeMillis();
-        List<Map<String, Object>> tools = AiTools.definitions();
 
         this.worker.submit(() -> {
             try {
-                AiResult result = this.client.chat(this.config, snapshot, tools);
+                AiResult result = this.client.chat(this.config, snapshot);
                 this.backoff.recordSuccess();
                 this.consecutiveErrors = 0;
                 this.lastError = null;
@@ -289,11 +286,9 @@ public final class AiAgent {
         }
     }
 
-    private void appendAssistant(AiResult result) {
-        String content = result.content();
-        if (content == null || content.isBlank()) {
-            content = result.actions().isEmpty() ? "(无动作)" : "已执行动作：" + describe(result.actions());
-        }
+    private void appendAssistant(List<AiAction> actions) {
+        // 历史瘦身：assistant 消息只存计划摘要（步骤名），不存完整计划 JSON
+        String content = actions.isEmpty() ? "(无动作)" : "计划：" + describe(actions);
         synchronized (this.historyLock) {
             LinkedHashMap<String, Object> m = new LinkedHashMap<>();
             m.put("role", "assistant");
@@ -306,7 +301,7 @@ public final class AiAgent {
         synchronized (this.historyLock) {
             LinkedHashMap<String, Object> m = new LinkedHashMap<>();
             m.put("role", "user");
-            m.put("content", "你上一步的函数调用参数不合法，请修正后重新调用：\n" + String.join("\n", errors));
+            m.put("content", "你上一步的计划参数不合法，请修正后重新输出计划 JSON：\n" + String.join("\n", errors));
             this.history.add(m);
         }
     }
@@ -322,7 +317,7 @@ public final class AiAgent {
     }
 
     private static String systemPrompt() {
-        return "你是一名在《我的世界》(Minecraft) 中自主游玩的 AI 智能体。你可以通过调用函数工具来控制玩家角色，逐步完成用户给定的长期目标。\n\n行动准则：\n1. 根据当前观测与长记忆，规划「接下来一到几步」的行动，并通过函数调用执行；一次可调用一个或多个函数。\n2. 优先保证生存：远离敌对生物，保持血量，避免从高处坠落或掉入岩浆。\n3. 移动用 moveTo，挖掘用 mineBlock，放置用 placeBlock，右键方块用 useItemOn/interactBlock，右键实体用 useItemOnEntity。\n4. 遇到障碍、被卡住或不确定时，先换方向移动或短暂等待观察，再继续决策。\n5. 只输出函数调用；若无需行动，可调用 wait 或 stop。\n\n可用函数工具已通过 tools 参数提供，请严格按各工具的 JSON Schema 参数格式调用，坐标务必在观测可见范围内。";
+        return "你是一名在《我的世界》(Minecraft) 中自主游玩的 AI 智能体，负责顶层规划：根据观测摘要与记忆，输出一份结构化的子目标计划（JSON），由本地控制器执行。\n\n行动准则：\n1. 只做顶层决策，输出计划 JSON：{\"steps\":[{\"action\":\"动作名\", ...参数}]}，一次可给 1 到多个步骤。\n2. 优先保证生存：远离敌对生物、保持血量，避免坠落或进入岩浆。\n3. 详细地形由本地寻路/控制器处理，你只需给出目标坐标与动作。\n4. 若无需行动，输出空计划 {\"steps\":[]}。\n5. 严格按给定 JSON 格式输出，不要输出 JSON 以外的内容。";
     }
 
     private static String describe(List<AiAction> actions) {

@@ -16,25 +16,15 @@ public final class AutopilotConfig {
     public int scanRadius = 16;
     public float rotationSpeed = 20.0F;
 
-    // ===== 寻路（重构后）=====
-    /** 是否在后台线程异步寻路（快照 + 时间预算），避免阻塞渲染线程掉帧。 */
+    // ===== 寻路（距离场导航）=====
+    /** 是否在后台线程异步计算距离场（快照 + 时间预算），避免阻塞渲染线程掉帧。 */
     public boolean pathAsync = true;
-    /** 是否启用跳点/走廊压缩，显著减少 A* 展开节点数。 */
-    public boolean pathJumpPoint = true;
-    /** 单次寻路时间预算（毫秒），超时返回已找到的最优部分路径（次优解）。 */
+    /** 单次距离场计算时间预算（毫秒），超时返回已展开的部分距离场。 */
     public long pathTimeoutMillis = 250;
-    /** 最大探索节点数上限。 */
-    public int pathMaxNodes = 20000;
-    /** 无完整路径时退化为「朝目标方向走 + 局部重寻路」的贪心模式。 */
+    /** 无距离场/卡住时退化为「朝目标方向走 + 障碍侧向滑移」的贪心模式。 */
     public boolean pathGreedyFallback = true;
-    /** 世界快照半径（格），决定跨区块全局规划范围；客户端已加载区块有限时自动收缩。 */
+    /** 世界快照半径（格），决定距离场覆盖范围；客户端已加载区块有限时自动收缩。 */
     public int pathSnapshotRadius = 48;
-    /** 移动前是否做视线（clip）校验，被挡立即重寻而非等卡住脱困。 */
-    public boolean pathLineOfSight = true;
-    /** 路径点推进失败计数阈值（tick）：连续 N tick 无法靠近当前点则强制推进。 */
-    public int pathFollowFailTicks = 15;
-    /** 路径抽样重验证间隔（tick）：每 N tick 校验前方几个 waypoint 是否仍可通行。 */
-    public int pathVerifyIntervalTicks = 20;
 
     // ===== AI 大模型 =====
     public boolean aiEnabled = false;
@@ -57,8 +47,6 @@ public final class AutopilotConfig {
     public boolean aiStreaming = true;
     /** 事件驱动决策（血量突变/发现敌对/卡住/入夜/目标变更），而非固定频率轮询。 */
     public boolean aiEventDriven = true;
-    /** 事件驱动模式下的兜底最小决策间隔（tick），空闲太久也会请求一次。 */
-    public int aiIdleMinIntervalTicks = 120;
     /** 参数非法时的自动重试次数。 */
     public int aiMaxRetries = 3;
     /** 连续失败退避阈值（超过后进入指数退避 + 备选模型 + 本地规则降级，而非直接关闭）。 */
