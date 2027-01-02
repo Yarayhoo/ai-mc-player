@@ -9,6 +9,7 @@ import com.autopilot.client.task.MineBlockTask;
 import com.autopilot.client.task.MoveToTask;
 import com.autopilot.client.task.UseItemOnEntityTask;
 import com.autopilot.client.task.UseItemOnTask;
+import com.autopilot.client.ui.HudOverlay;
 import com.autopilot.client.ui.KeyBindings;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -39,7 +40,17 @@ public final class AutopilotClient implements ClientModInitializer {
         session = new AutopilotSession(config);
         this.registerCommands();
 
-        KeyBindings.register(() -> emergencyStop("紧急停止（键位触发）"));
+        KeyBindings.register(
+                () -> emergencyStop("紧急停止（键位触发）"),
+                () -> {
+                    session.config().hudTokenEnabled = !session.config().hudTokenEnabled;
+                    LocalPlayer p = Minecraft.getInstance().player;
+                    if (p != null) {
+                        p.sendSystemMessage(Component.literal("[AutoPilot] token 显示已"
+                                + (session.config().hudTokenEnabled ? "开启" : "关闭")));
+                    }
+                });
+        HudOverlay.register();
 
         // 人工接管检测：AI 控制中打开任意界面（Esc 暂停/背包/聊天）即紧急交还
         ScreenEvents.AFTER_INIT.register((client, screen, firstInit, screenW) -> {

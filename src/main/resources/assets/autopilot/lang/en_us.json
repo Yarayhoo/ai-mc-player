@@ -1,5 +1,6 @@
 {
   "key.category.autopilot": "AutoPilot",
   "key.category.autopilot.main": "AutoPilot",
-  "key.autopilot.emergency": "Emergency Stop"
+  "key.autopilot.emergency": "Emergency Stop",
+  "key.autopilot.hud": "Toggle Token Display"
 }

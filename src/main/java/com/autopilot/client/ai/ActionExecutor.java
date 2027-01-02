@@ -15,8 +15,13 @@ import com.autopilot.client.task.UseItemOnTask;
 import com.autopilot.client.task.WaitTask;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** 把 LLM 返回的动作映射为底层任务/技能，并接入安全护栏。 */
@@ -77,6 +82,8 @@ public final class ActionExecutor {
             case "useItemOnEntity" -> this.agent.queue().enqueue(
                     new UseItemOnEntityTask(a.str("target", "nearest"), a.num("radius", 8.0)));
             case "attackNearest" -> this.agent.queue().enqueue(new AttackNearestTask());
+            case "attack" -> attackCrosshair();
+            case "openInventory" -> openInventory();
             case "wait" -> this.agent.queue().enqueue(new WaitTask(a.int_("ticks", 20)));
             case "jump" -> this.agent.queue().enqueue(new JumpTask(a.int_("ticks", 8)));
             case "holdUse" -> this.agent.queue().enqueue(new HoldUseItemTask(a.int_("ticks", 40)));
@@ -93,6 +100,28 @@ public final class ActionExecutor {
             }
             case "stop" -> this.agent.stop();
             default -> AutopilotMod.LOGGER.warn("[AutoPilot] 未知动作：{}", a.name());
+        }
+    }
+
+    /** 左键：攻击准星指向的实体，或开始挖掘准星指向的方块。 */
+    private void attackCrosshair() {
+        LocalPlayer p = this.ctx.player();
+        if (p == null || this.ctx.level() == null) {
+            return;
+        }
+        HitResult hit = p.pick(this.ctx.config.reachDistance, 0.0F, false);
+        if (hit instanceof EntityHitResult ehr) {
+            this.ctx.interaction.attack(ehr.getEntity());
+        } else if (hit instanceof BlockHitResult bhr) {
+            this.ctx.interaction.startBreaking(bhr.getBlockPos());
+        }
+    }
+
+    /** 打开背包界面。 */
+    private void openInventory() {
+        LocalPlayer p = this.ctx.player();
+        if (p != null) {
+            this.ctx.minecraft.setScreenAndShow(new InventoryScreen(p));
         }
     }
 

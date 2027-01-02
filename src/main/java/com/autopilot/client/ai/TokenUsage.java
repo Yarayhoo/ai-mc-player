@@ -30,6 +30,14 @@ public final class TokenUsage {
         return this.totalTokens;
     }
 
+    public long promptTokens() {
+        return this.promptTokens;
+    }
+
+    public long completionTokens() {
+        return this.completionTokens;
+    }
+
     public int requests() {
         return this.requests;
     }

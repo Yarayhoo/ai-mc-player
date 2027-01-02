@@ -233,7 +233,7 @@ public final class AiAgent {
         }
         content += "\n\n请输出下一步计划，严格按 JSON 格式：{\"steps\":[{\"action\":\"动作名\", ...参数}]}。"
                 + "可用动作：moveTo(x,y,z)、mineBlock(x,y,z)、placeBlock(x,y,z)、useItemOn(x,y,z)、interactBlock(x,y,z,face,crouch)、"
-                + "useItemOnEntity(target,radius)、attackNearest、wait(ticks)、jump(ticks)、holdUse(ticks)、dropItem(slot)、"
+                + "useItemOnEntity(target,radius)、attack(左键攻击/挖掘准星)、attackNearest、openInventory(打开背包)、wait(ticks)、jump(ticks)、holdUse(ticks)、dropItem(slot)、"
                 + "sneak(sneak)、selectSlot(slot)、useItem、swapHands、setGoal(goal)、stop。坐标须在观测可见范围内。";
 
         LinkedHashMap<String, Object> userMsg = new LinkedHashMap<>();

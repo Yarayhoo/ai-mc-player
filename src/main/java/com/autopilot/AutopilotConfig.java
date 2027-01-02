@@ -92,6 +92,8 @@ public final class AutopilotConfig {
     // ===== UI / 工程 =====
     /** 调试 HUD 开关（默认关闭；调试信息由 /autopilot debug 输出到聊天栏）。 */
     public boolean hudEnabled = false;
+    /** token 计数常驻显示开关（F9 快捷键切换，默认开启）。 */
+    public boolean hudTokenEnabled = true;
     /** API Key 加密存储（AES-GCM，密钥派生自本机用户；失败时回退明文并告警）。 */
     public boolean encryptApiKey = true;
 }

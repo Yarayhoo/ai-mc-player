@@ -1,5 +1,6 @@
 {
   "key.category.autopilot": "AutoPilot",
   "key.category.autopilot.main": "AutoPilot",
-  "key.autopilot.emergency": "紧急停止（交还控制）"
+  "key.autopilot.emergency": "紧急停止（交还控制）",
+  "key.autopilot.hud": "切换 token 显示"
 }
