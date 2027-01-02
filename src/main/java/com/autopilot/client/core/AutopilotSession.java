@@ -168,6 +168,7 @@ public final class AutopilotSession {
             player.sendSystemMessage(Component.literal("[AutoPilot] 任务失败（" + result + "）：" + task.describe()));
          }
          this.context.learning.onTaskEnd(result == TaskResult.SUCCESS, task.describe());
+         this.ai.recordTaskResult(task.describe(), result == TaskResult.SUCCESS);
          this.queue.finishCurrent();
       }
 

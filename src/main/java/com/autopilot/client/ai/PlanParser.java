@@ -24,6 +24,42 @@ public final class PlanParser {
     private PlanParser() {
     }
 
+    /** 解析 LLM 的候选选择输出 {@code {"pick":[id,...]}}，返回候选 id 列表。 */
+    public static List<Integer> parsePicks(String content) {
+        if (content == null || content.isBlank()) {
+            return List.of();
+        }
+        String json = extractJson(content);
+        if (json == null) {
+            return List.of();
+        }
+        try {
+            JsonElement root = JsonParser.parseString(json);
+            if (root.isJsonArray()) {
+                List<Integer> picks = new ArrayList<>();
+                for (JsonElement e : root.getAsJsonArray()) {
+                    if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()) {
+                        picks.add(e.getAsInt());
+                    }
+                }
+                return picks;
+            }
+            JsonObject obj = root.getAsJsonObject();
+            if (obj.has("pick") && obj.get("pick").isJsonArray()) {
+                List<Integer> picks = new ArrayList<>();
+                for (JsonElement e : obj.getAsJsonArray("pick")) {
+                    if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()) {
+                        picks.add(e.getAsInt());
+                    }
+                }
+                return picks;
+            }
+            return List.of();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
     public static List<AiAction> parse(String content) {
         if (content == null || content.isBlank()) {
             return List.of();

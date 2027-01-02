@@ -7,7 +7,7 @@
 
 一个能「完全接管玩家游玩」的客户端模组：由 AI 大模型（OpenAI 兼容 API）做高层决策，配合异步寻路、三层大脑状态机、安全护栏与底层动作控制器，自动完成移动、挖掘、放置、右键交互、战斗、进食等操作。**不联网也能玩**——内置的 `OfflineAgent`（FSM + 目标栈）和增量学习系统（多臂老虎机 + Q 表 + 空间记忆）让模组在无 LLM 时同样能采集、建造、生存。
 
-> 版本：`0.6.3`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图 + 观察学习 → 0.6.1 距离场导航 + Token 削减 → 0.6.2 寻路修复 + 策略网络 + token 监测 → 0.6.3 补全左键/背包动作 + token 常驻显示）
+> 版本：`0.6.4`（在 `autopilot-0.2.6.jar` 基础上重构：0.3.0 三层大脑 → 0.4.0 寻路增强 + 内置学习 AI → 0.5.0 发布 → 0.6.0 二维高度图 + 观察学习 → 0.6.1 距离场导航 + Token 削减 → 0.6.2 寻路修复 + 策略网络 + token 监测 → 0.6.3 左键/背包 + token 常驻 → 0.6.4 候选生成+选择（grounding 治幻觉））
 > 目标：Minecraft **26.3** · Fabric Loader **0.20.1** · Fabric API **0.170.0+26.3** · **Java 25**
 
 ---
@@ -15,7 +15,7 @@
 ## 快速开始（下载即用）
 
 1. **环境**：安装 Minecraft **26.3** + Fabric Loader **0.20.1** + [Fabric API](https://modrinth.com/mod/fabric-api) `0.170.0+26.3`（Java 25 运行环境）。
-2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.3.jar`，放入游戏目录 `mods/` 文件夹。
+2. **下载**：前往本仓库 [Releases](../../releases) 下载 `autopilot-0.6.4.jar`，放入游戏目录 `mods/` 文件夹。
 3. **使用**：进入游戏（单人世界）后输入 `/autopilot` 查看全部命令；`/autopilot ai on 挖点木头` 即可让 AI 接管。
 4. **可选配置**：接入 OpenAI 兼容 API（见下文「使用」），通过 `config/autopilot.json` 或 `/autopilot` 命令配置；不接 LLM 也能用内置离线智能体。
 
@@ -103,6 +103,12 @@
 - **补全动作**：新增 `attack`（左键攻击准星实体 / 挖掘准星方块）与 `openInventory`（打开背包）两个计划动作，AI 不再「无法左键、打不开背包」。
 - **token 常驻显示**：轻量 HUD 常驻显示 AI 开关 + token 消耗，`F9` 快捷键开关（`hudTokenEnabled` 配置项）。
 
+### 🎯 候选生成 + 选择（v0.6.4，治幻觉）
+- **候选生成器（Grounder）**：模组扫描世界，枚举可达动作候选（挖哪/去哪/打谁），每项带 id + 真实坐标 + 真实类型 + 距离。
+- **LLM 只选 id**：输出空间锁死为 `{"pick":[id,...]}`，坐标与动作由模组候选表回填，想幻觉都没地方写坐标。
+- **结果回填**：任务执行后把「上次执行结果」喂回 LLM，纠正认知、下次选得准。
+- **token 收益**：候选菜单紧凑，LLM 输出十几个 token，比整份计划 JSON 更省。
+
 ---
 
 ## 二、构建
@@ -120,7 +126,7 @@ export JAVA_HOME="C:/Users/Fzy/AppData/Local/Packages/Microsoft.4297127D64EC6_8w
 # 编译（Gradle 装在 D:\gradle\gradle-9.9.4，可按需调整）
 "/d/gradle/gradle-9.9.4/bin/gradle.bat" build --no-daemon
 
-# 产物：build/libs/autopilot-0.6.3.jar，放入 mods/ 即可
+# 产物：build/libs/autopilot-0.6.4.jar，放入 mods/ 即可
 ```
 
 > 注：Minecraft 26.1 起 Mojang 停止混淆，26.3 用官方类名直接编译（无需 remap/mappings）。
@@ -161,7 +167,7 @@ src/main/java/com/autopilot/
 ├── AutopilotMod.java           # 入口
 └── client/
     ├── AutopilotClient.java    # 命令/键位接线
-    ├── ai/                     # 目标层：AiAgent/AiClient(SSE)/PlanParser(计划JSON)/TokenUsage(token监测)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
+    ├── ai/                     # 目标层：AiAgent/Grounder(候选生成)/AiClient(SSE)/PlanParser(候选选择)/TokenUsage(token监测)/SchemaValidator/MemorySummarizer/BackoffPolicy/ConfigStore(加密)…
     ├── brain/                  # 计划层：BrainController(事件+反射+反哺)/OfflineAgent(离线FSM)/PlanStep
     ├── learning/               # 内置学习：LearningSystem/PolicyNetwork(MLP策略网络)/DemonstrationRecorder(观察学习)/BanditModel/QTable/SpatialMemory/RewardTracker/ExperienceStore
     ├── safety/                 # 安全层：SafetyGuardrails/ProtectedBlocks

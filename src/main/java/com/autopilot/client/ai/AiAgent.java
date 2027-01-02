@@ -35,6 +35,7 @@ public final class AiAgent {
     private final SchemaValidator validator = new SchemaValidator();
     private final MemorySummarizer memory = new MemorySummarizer();
     private final BackoffPolicy backoff = new BackoffPolicy();
+    private final Grounder grounder = new Grounder();
     private final ActionExecutor executor;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "autopilot-ai");
@@ -54,6 +55,8 @@ public final class AiAgent {
     private volatile String goal;
     private volatile boolean enabled;
     private int reflectTurnsRemaining;
+    private List<Grounder.Candidate> candidates = List.of();
+    private volatile String lastTaskResult = "";
 
     public AiAgent(AutopilotContext ctx, AutopilotSession session, BrainController brain) {
         this.ctx = ctx;
@@ -177,25 +180,27 @@ public final class AiAgent {
     }
 
     private void handleResult(AiResult result) {
-        // 计划 JSON 解析（替代 function-calling 的 tool_calls）
-        List<AiAction> actions = PlanParser.parse(result.content());
-        List<String> errors = this.validator.validate(actions, this.ctx);
-        if (!errors.isEmpty()) {
+        // 候选选择解析：LLM 只回 id，坐标/动作由模组候选表回填，杜绝幻觉
+        List<Integer> picks = PlanParser.parsePicks(result.content());
+        List<AiAction> actions = Grounder.resolve(this.candidates, picks);
+
+        // 校验：id 是否都有效（选了不存在的 id = 幻觉，反馈重试）
+        if (picks.isEmpty() || actions.size() < picks.size()) {
             this.consecutiveParamErrors++;
-            AutopilotMod.LOGGER.warn("[AutoPilot] 计划参数非法（第 {} 次）：{}", this.consecutiveParamErrors, errors);
+            AutopilotMod.LOGGER.warn("[AutoPilot] 候选 id 无效（第 {} 次）：picks={}", this.consecutiveParamErrors, picks);
             if (this.consecutiveParamErrors <= this.config.aiMaxRetries) {
-                this.appendRetryFeedback(errors);
+                this.appendRetryFeedback("你选择的候选 id 无效或为空，请从候选菜单中重新选择（输出 {\"pick\":[id,...]}）");
                 this.requestDecision();
             } else {
                 this.consecutiveParamErrors = 0;
-                this.lastError = "参数非法：" + String.join("; ", errors);
-                this.appendAssistant(actions);
+                this.lastError = "候选 id 无效：" + picks;
+                this.appendAssistant(picks, actions);
             }
             return;
         }
 
         this.consecutiveParamErrors = 0;
-        this.appendAssistant(actions);
+        this.appendAssistant(picks, actions);
         this.recordMemory(actions);
         this.executor.execute(actions);
 
@@ -219,22 +224,27 @@ public final class AiAgent {
     }
 
     private void requestDecision() {
+        // 生成候选菜单（模组扫描，真实坐标 + 类型 + 距离）
+        this.candidates = this.grounder.generate(this.ctx);
+        String menu = Grounder.toMenu(this.candidates);
+
         String obsText = this.config.aiStructuredObservation
                 ? GSON.toJson(this.observer.buildMap(this.ctx))
                 : this.observer.build(this.ctx);
         String summary = this.memory.summary();
 
-        String content = "当前长期目标：" + this.goal + "\n\n[观测]\n" + obsText;
+        String content = "当前长期目标：" + this.goal + "\n\n[观测摘要]\n" + obsText;
         if (!summary.isBlank()) {
             content += "\n\n[长记忆（已做过什么 / 资源在哪）]\n" + summary;
         }
         if (this.config.llmInjectExperience) {
             content += "\n\n[经验摘要（避免重复犯错）]\n" + this.ctx.learning.experienceSummary();
         }
-        content += "\n\n请输出下一步计划，严格按 JSON 格式：{\"steps\":[{\"action\":\"动作名\", ...参数}]}。"
-                + "可用动作：moveTo(x,y,z)、mineBlock(x,y,z)、placeBlock(x,y,z)、useItemOn(x,y,z)、interactBlock(x,y,z,face,crouch)、"
-                + "useItemOnEntity(target,radius)、attack(左键攻击/挖掘准星)、attackNearest、openInventory(打开背包)、wait(ticks)、jump(ticks)、holdUse(ticks)、dropItem(slot)、"
-                + "sneak(sneak)、selectSlot(slot)、useItem、swapHands、setGoal(goal)、stop。坐标须在观测可见范围内。";
+        if (!this.lastTaskResult.isEmpty()) {
+            content += "\n\n[上次执行结果]\n" + this.lastTaskResult;
+        }
+        content += "\n\n[候选菜单（只能选 id，不要写坐标或发明动作）]\n" + menu;
+        content += "\n\n请从菜单选择 1 到多个候选 id，只输出 JSON：{\"pick\":[id,...]}。";
 
         LinkedHashMap<String, Object> userMsg = new LinkedHashMap<>();
         userMsg.put("role", "user");
@@ -297,9 +307,9 @@ public final class AiAgent {
         }
     }
 
-    private void appendAssistant(List<AiAction> actions) {
-        // 历史瘦身：assistant 消息只存计划摘要（步骤名），不存完整计划 JSON
-        String content = actions.isEmpty() ? "(无动作)" : "计划：" + describe(actions);
+    private void appendAssistant(List<Integer> picks, List<AiAction> actions) {
+        // 历史瘦身：assistant 消息只存选中的候选摘要，不存坐标 JSON
+        String content = actions.isEmpty() ? "(未选)" : "选择：" + describePicks(this.candidates, picks);
         synchronized (this.historyLock) {
             LinkedHashMap<String, Object> m = new LinkedHashMap<>();
             m.put("role", "assistant");
@@ -308,11 +318,11 @@ public final class AiAgent {
         }
     }
 
-    private void appendRetryFeedback(List<String> errors) {
+    private void appendRetryFeedback(String message) {
         synchronized (this.historyLock) {
             LinkedHashMap<String, Object> m = new LinkedHashMap<>();
             m.put("role", "user");
-            m.put("content", "你上一步的计划参数不合法，请修正后重新输出计划 JSON：\n" + String.join("\n", errors));
+            m.put("content", message);
             this.history.add(m);
         }
     }
@@ -328,18 +338,35 @@ public final class AiAgent {
     }
 
     private static String systemPrompt() {
-        return "你是一名在《我的世界》(Minecraft) 中自主游玩的 AI 智能体，负责顶层规划：根据观测摘要与记忆，输出一份结构化的子目标计划（JSON），由本地控制器执行。\n\n行动准则：\n1. 只做顶层决策，输出计划 JSON：{\"steps\":[{\"action\":\"动作名\", ...参数}]}，一次可给 1 到多个步骤。\n2. 优先保证生存：远离敌对生物、保持血量，避免坠落或进入岩浆。\n3. 详细地形由本地寻路/控制器处理，你只需给出目标坐标与动作。\n4. 若无需行动，输出空计划 {\"steps\":[]}。\n5. 严格按给定 JSON 格式输出，不要输出 JSON 以外的内容。";
+        return "你是一名在《我的世界》(Minecraft) 中自主游玩的 AI 智能体，负责顶层决策。\n\n"
+                + "工作方式：模组会给你一份「候选菜单」，每项是已由模组扫描验证好的真实动作（带 id、真实坐标、真实类型、距离）。你只从菜单里选 id，不要自己写坐标、不要发明动作。\n\n"
+                + "行动准则：\n"
+                + "1. 只输出选择 JSON：{\"pick\":[id,...]}，id 必须是菜单里出现过的。\n"
+                + "2. 优先保证生存：远离敌对、保持血量、避免坠落或进入岩浆。\n"
+                + "3. 根据长期目标与上次执行结果做选择（如目标是采集木头就选挖木头的候选）。\n"
+                + "4. 无需行动可输出 {\"pick\":[]}。\n"
+                + "5. 严格按 JSON 格式输出，不要输出 JSON 以外的内容。";
     }
 
-    private static String describe(List<AiAction> actions) {
+    private static String describePicks(List<Grounder.Candidate> candidates, List<Integer> picks) {
         StringBuilder sb = new StringBuilder();
-        for (AiAction a : actions) {
-            if (sb.length() > 0) {
-                sb.append("; ");
+        for (int pid : picks) {
+            for (Grounder.Candidate c : candidates) {
+                if (c.id() == pid) {
+                    if (sb.length() > 0) {
+                        sb.append("; ");
+                    }
+                    sb.append('#').append(pid).append(' ').append(c.label());
+                    break;
+                }
             }
-            sb.append(a.name());
         }
         return sb.toString();
+    }
+
+    /** 任务执行结果回填（供 Session 在任务结束时调用，纠正 LLM 认知）。 */
+    public void recordTaskResult(String taskDesc, boolean success) {
+        this.lastTaskResult = "上次执行：" + taskDesc + " → " + (success ? "成功" : "失败");
     }
 
     private enum State {
